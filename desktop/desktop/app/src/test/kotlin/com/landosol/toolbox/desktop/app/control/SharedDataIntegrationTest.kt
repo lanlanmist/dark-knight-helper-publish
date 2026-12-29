@@ -1,0 +1,295 @@
+package com.landosol.toolbox.desktop.app.control
+
+import com.landosol.toolbox.account.AccountEditorState
+import com.landosol.toolbox.account.AccountUiState
+import com.landosol.toolbox.desktop.app.DesktopAppGraph
+import com.landosol.toolbox.desktop.app.adapters.storage.*
+import com.landosol.toolbox.desktop.app.ux.UiTestNoIoDevice
+import com.landosol.toolbox.desktop.platform.DesktopSettings
+import com.landosol.toolbox.desktop.platform.UserResourceLeases
+import com.landosol.toolbox.labyrinth.*
+import com.landosol.toolbox.protocol.bilibili.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** Temporary stores and synthetic protocol sessions only. Never connects a device or game server. */
+class SharedDataIntegrationTest {
+    @get:Rule val directory = TemporaryFolder()
+
+    @Test fun soleDataOwnerAuthenticatesRpcAndUnifiesAccountsStrategyOptionsAndRecords() = runBlocking {
+        val host = SharedDataHost.start(directory.root.toPath().resolve("authority"), startupUpdates = false)
+        try {
+            val port = host.control
+            port.request(ControlOps.ACCOUNT_NEW)
+            val editor = AccountEditorState(alias = "shared-synthetic", loginId = "synthetic-login", password = "unused-shared-secret",
+                server = GameServer.CN_BILIBILI, gameUid = "99999")
+            port.request(ControlOps.ACCOUNT_SAVE, controlArgs("editor" to ControlModelCodec.encode(editor)))
+            val document = withTimeout(10_000) { port.snapshots.first { raw ->
+                raw["accounts"]?.let { ControlModelCodec.decode<AccountUiState>(it).accounts.isNotEmpty() } == true
+            } }
+            val id = ControlModelCodec.decode<AccountUiState>(document.getValue("accounts")).accounts.single().id
+            assertFalse(document.toString().contains("unused-shared-secret"))
+            assertFalse(document.toString().contains(host.endpoint.token))
+            val client = SharedDataClient(host.endpoint)
+            val first = client.taskData(id)
+            assertEquals("unused-shared-secret", first.password)
+            assertNull(first.authenticatedUid)
+
+            val strategy = LabyrinthStrategySettings(playerWeight = 61)
+            port.request(ControlOps.STRATEGY_SAVE, controlArgs("value" to ControlModelCodec.encode(strategy)))
+            val reroll = LabyrinthRerollSettings(difficulty = 2, maxAttempts = "17", rerollUntilFound = false)
+            client.saveReroll(id, reroll)
+            port.request(ControlOps.PREFS_PATCH, buildJsonObject {
+                put("goals", ControlModelCodec.encode(listOf(DesktopGoal(1, 3))))
+                put("selectedTask", "REROLL")
+            })
+            client.updateGameUid(id, "1234567")
+            val next = client.taskData(id)
+            assertEquals(strategy, next.strategy)
+            assertTrue(next.strategyRevision > first.strategyRevision)
+            assertEquals(reroll, next.reroll)
+            assertEquals(1234567L, next.authenticatedUid)
+            assertEquals(listOf(DesktopGoal(1, 3)), next.taskDefaults.goals)
+            assertEquals("REROLL", next.taskDefaults.selectedTask)
+
+            val record = DesktopRunRecord("same-batch-id", System.currentTimeMillis(), "shared-synthetic", "离线测试", "目标")
+            client.putRecord("device-one", "设备 1", id, record)
+            client.putRecord("device-two", "设备 2", id, record)
+            val records = withTimeout(10_000) { port.snapshots.first { (it["history"] as? JsonArray)?.size == 2 } }
+                .getValue("history").let { ControlModelCodec.decode<List<DesktopRunRecord>>(it) }
+            assertEquals(2, records.map { it.id }.distinct().size)
+            assertEquals(setOf("device-one", "device-two"), records.map { it.deviceId }.toSet())
+            assertTrue(records.all { it.accountId == id })
+
+            assertTrue(runCatching { port.request(ControlOps.START, buildJsonObject { put("task", "REROLL") }) }.isFailure)
+            assertTrue(runCatching { SharedDataClient(host.endpoint.copy(token = "invalid-token-value-that-is-long-enough")).taskData(id) }.isFailure)
+            port.request(ControlOps.ACCOUNT_SAVE, controlArgs("editor" to ControlModelCodec.encode(editor.copy(id = id, password = "replacement-unused-secret"))))
+            assertNull(client.taskData(id).authenticatedUid)
+        } finally { host.shutdown() }
+    }
+
+    @Test fun globalRulesSaveSyncsViaSharedDataBumpsRevisionAndIsolatesProfileSwitchAndImport() = runBlocking {
+        val customGlobal = LabyrinthGlobalRules(
+            bossTeamMode = LabyrinthBossTeamMode.SINGLE_TEAM,
+            singleBossRetryCountBeforeMulti = 4,
+            buyRelics = true,
+            refreshShop = false,
+            refreshFromArea = 2,
+            specialEquipmentMode = LabyrinthSpecialEquipmentMode.AUTO_EQUIP,
+            specialEquipmentKinds = setOf(LabyrinthCombatKind.BOSS),
+            responseIntervalMillis = RESPONSE_INTERVAL_STANDARD,
+        )
+        val host = SharedDataHost.start(directory.root.toPath().resolve("global-rules-authority"), startupUpdates = false)
+        val hostAuthorityId = host.endpoint.authorityId
+        val (accountId, afterImport) = try {
+            val port = host.control
+            port.request(ControlOps.ACCOUNT_NEW)
+            val editor = AccountEditorState(alias = "global-synthetic", loginId = "synthetic-login", password = "unused-shared-secret",
+                server = GameServer.CN_BILIBILI, gameUid = "88888")
+            port.request(ControlOps.ACCOUNT_SAVE, controlArgs("editor" to ControlModelCodec.encode(editor)))
+            val id = withTimeout(10_000) {
+                port.snapshots.first { raw -> raw["accounts"]?.let { ControlModelCodec.decode<AccountUiState>(it).accounts.isNotEmpty() } == true }
+            }.getValue("accounts").let { ControlModelCodec.decode<AccountUiState>(it).accounts.single().id }
+
+            val client = SharedDataClient(host.endpoint)
+            val before = client.taskData(id)
+
+            port.request(ControlOps.GLOBAL_RULES_SAVE, controlArgs("value" to ControlModelCodec.encode(customGlobal)))
+            val afterGlobal = client.taskData(id)
+            assertEquals(customGlobal, afterGlobal.globalRules)
+            assertEquals(customGlobal, afterGlobal.strategy.extractGlobalRules())
+            assertTrue(afterGlobal.strategyRevision > before.strategyRevision)
+
+            // Adding and activating a normal-rule profile must preserve saved global rules in composed taskData.
+            val secondId = port.request(ControlOps.STRATEGY_ADD, buildJsonObject {
+                put("name", "普通规则 B")
+                put("value", ControlModelCodec.encode(LabyrinthStrategySettings(playerWeight = 42)))
+            }).getValue("id").jsonPrimitive.content
+            port.request(ControlOps.STRATEGY_ACTIVATE, buildJsonObject { put("id", secondId) })
+            val afterSwitch = client.taskData(id)
+            assertEquals(42, afterSwitch.strategy.playerWeight)
+            assertEquals(customGlobal, afterSwitch.globalRules)
+            assertEquals(customGlobal, afterSwitch.strategy.extractGlobalRules())
+
+            // Importing an LMJ1: code with different global rules must not overwrite host global rules.
+            val lmj1 = StrategyShareCodec.encode(StrategyProfile("ext", "导入普通方案", settings = LabyrinthStrategySettings(
+                playerWeight = 31, bossTeamMode = LabyrinthBossTeamMode.MULTI_TEAM, refreshShop = true, responseIntervalMillis = RESPONSE_INTERVAL_FAST,
+            )))
+            val importedId = port.request(ControlOps.STRATEGY_IMPORT, buildJsonObject { put("code", lmj1) }).getValue("id").jsonPrimitive.content
+            port.request(ControlOps.STRATEGY_ACTIVATE, buildJsonObject { put("id", importedId) })
+            val importedSnapshot = client.taskData(id)
+            assertEquals(31, importedSnapshot.strategy.playerWeight)
+            assertEquals(customGlobal, importedSnapshot.globalRules)
+            assertEquals(customGlobal, importedSnapshot.strategy.extractGlobalRules())
+            id to importedSnapshot
+        } finally { host.shutdown() }
+
+        // Host has shut down and released per-JVM DesktopBindings; replay its SharedTaskData into a worker graph.
+        val replayedSharedData = object : SharedDataAccess {
+            override val authorityId = hostAuthorityId
+            override suspend fun taskData(accountId: Long) = afterImport
+            override suspend fun settings() = afterImport.settings
+            override suspend fun updateGameUid(accountId: Long, uid: String) = Unit
+            override suspend fun saveReroll(accountId: Long, value: LabyrinthRerollSettings) = Unit
+            override suspend fun putRecord(sessionId: String, deviceName: String, accountId: Long?, record: DesktopRunRecord) = Unit
+        }
+        val workerGraph = DesktopAppGraph(directory.root.toPath().resolve("global-rules-worker"),
+            suppliedDevice = UiTestNoIoDevice(), startupUpdates = false, sharedData = replayedSharedData)
+        val leaseRoot = directory.root.toPath().resolve("global-rules-leases")
+        val workerService = GraphControlService(workerGraph, "worker-1", "设备 1", UserResourceLeases(leaseRoot), leaseRoot)
+        try {
+            assertTrue(runCatching {
+                workerService.execute(ControlOps.GLOBAL_RULES_SAVE, controlArgs("value" to ControlModelCodec.encode(LabyrinthGlobalRules())))
+            }.isFailure)
+            workerGraph.prepareSharedAccount(accountId)
+            assertEquals(31, workerGraph.labyrinthStrategySettings.state.value.playerWeight)
+            assertEquals(customGlobal, workerGraph.labyrinthStrategySettings.globalRules.value)
+            assertEquals(customGlobal, workerGraph.labyrinthStrategySettings.state.value.extractGlobalRules())
+        } finally { workerService.shutdown() }
+    }
+
+    @Test fun runtimeUsesMemoryCredentialsAndFreezesStrategyUntilItsNextNormalStart() = runBlocking {
+        val shared = SyntheticSharedData()
+        val requests = Channel<Unit>(Channel.UNLIMITED)
+        val authenticatedProfile = GameAccountProfile(2345678, "synthetic", 100, "synthetic")
+        val protocolSession = object : BilibiliGameSession {
+            override val profile = authenticatedProfile
+            override suspend fun request(path: String, fields: LinkedHashMap<String, Any?>): GameSessionResult {
+                requests.send(Unit); awaitCancellation()
+            }
+        }
+        val gateway = object : BilibiliGameGateway {
+            override suspend fun loginAndLoadProfile(sdkSession: SdkSession, deviceSeed: String, captcha: CaptchaSolution?) =
+                GameLoginResult.Success(authenticatedProfile, protocolSession)
+        }
+        val data = directory.root.toPath().resolve("runtime")
+        val device = UiTestNoIoDevice()
+        val graph = DesktopAppGraph(data, suppliedDevice = device, startupUpdates = false, sharedData = shared, suppliedGameGateway = { gateway })
+        val leaseRoot = directory.root.toPath().resolve("leases")
+        val service = GraphControlService(graph, "runtime-one", "设备 1", UserResourceLeases(leaseRoot), leaseRoot)
+        try {
+            service.execute(ControlOps.ACCOUNT_SELECT, buildJsonObject { put("id", 5) })
+            assertEquals(listOf(DesktopGoal(1, 3)), graph.ux.preferences.state.value.goals)
+            assertEquals("REROLL", graph.ux.preferences.state.value.selectedTask)
+            service.execute(ControlOps.PREFS_PATCH, buildJsonObject { put("goals", ControlModelCodec.encode(listOf(DesktopGoal(2, 7)))) })
+            assertTrue(runCatching { service.execute(ControlOps.STRATEGY_SAVE, controlArgs("value" to ControlModelCodec.encode(LabyrinthStrategySettings()))) }.isFailure)
+
+            service.execute(ControlOps.START, buildJsonObject { put("task", "REROLL"); put("retreatConfirmed", true) })
+            withTimeout(10_000) { requests.receive() }
+            assertEquals(2345678L, shared.verifiedUid)
+            val firstStrategy = graph.labyrinthStrategySettings.state.value
+            shared.currentStrategy = firstStrategy.copy(playerWeight = 29); shared.revision = 2
+            shared.defaults = shared.defaults.copy(goals = listOf(DesktopGoal(3, 9)))
+            assertEquals(firstStrategy, graph.labyrinthStrategySettings.state.value)
+            assertEquals(1L, graph.strategyRevision.value)
+            service.execute(ControlOps.STOP, JsonObject(emptyMap()))
+
+            service.execute(ControlOps.START, buildJsonObject { put("task", "REROLL"); put("retreatConfirmed", true) })
+            withTimeout(10_000) { requests.receive() }
+            assertEquals(29, graph.labyrinthStrategySettings.state.value.playerWeight)
+            assertEquals(2L, graph.strategyRevision.value)
+            assertEquals(listOf(DesktopGoal(2, 7)), graph.ux.preferences.state.value.goals)
+            service.execute(ControlOps.STOP, JsonObject(emptyMap()))
+            service.execute(ControlOps.ACCOUNT_SELECT, buildJsonObject { put("id", JsonNull) })
+            assertNull(graph.labyrinthController.uiState.value.selectedAccount)
+            assertEquals(0, device.attemptedIo.get())
+            Files.walk(data).use { paths -> assertFalse(paths.anyMatch { it.fileName.toString().contains("credential", ignoreCase = true) || it.fileName.toString().contains("sdk-session", ignoreCase = true) }) }
+        } finally { service.shutdown() }
+    }
+
+    @Test fun runtimeRebindsReusedAliasWithoutLosingAccountRecords() = runBlocking {
+        val shared = SyntheticSharedData()
+        val graph = DesktopAppGraph(directory.root.toPath(), suppliedDevice = UiTestNoIoDevice(),
+            startupUpdates = false, sharedData = shared)
+        try {
+            graph.prepareSharedAccount(5)
+            val dao = graph.database.accountDao()
+            val original = dao.getById(5)!!
+            graph.database.seedRelatedRecordsForTest(5)
+            dao.insert(original.copy(id = 9, alias = "synthetic（旧绑定 #5）", credentialKey = "synthetic-unused-9", isSelected = false))
+            graph.clearSharedBinding()
+            shared.updatedAt = 2
+            graph.prepareSharedAccount(6)
+            assertEquals(6L, dao.getSelected()!!.id)
+            assertEquals("synthetic", dao.getSelected()!!.alias)
+            assertEquals("synthetic（旧绑定 #5）·", dao.getById(5)!!.alias)
+            assertEquals(1, graph.database.labyrinthRouteDao().countForAccount(5))
+            assertEquals(1, graph.database.featureProfileDao().countForAccount(5))
+            assertEquals(0, graph.database.labyrinthRouteDao().countForAccount(6))
+
+            graph.prepareSharedAccount(5)
+            assertEquals(5L, dao.getSelected()!!.id)
+            assertEquals("synthetic", dao.getSelected()!!.alias)
+            assertEquals(original.createdAt, dao.getSelected()!!.createdAt)
+            assertEquals(1, graph.database.labyrinthRouteDao().countForAccount(5))
+        } finally { graph.shutdown() }
+    }
+
+    @Test fun pendingHistoryKeepsLatestVersionOfEachRecordAndNoticesHaveABoundedTail() = runBlocking {
+        val shared = SyntheticSharedData()
+        val graph = DesktopAppGraph(directory.root.toPath(), suppliedDevice = UiTestNoIoDevice(),
+            startupUpdates = false, sharedData = shared)
+        try {
+            val first = DesktopRunRecord("first", System.currentTimeMillis(), "a", "task", "goal")
+            graph.runHistory.put(first)
+            graph.runHistory.put(first.copy(id = "second"))
+            graph.runHistory.put(first.copy(result = "完成"))
+            graph.bindSharedRuntime("session", "device")
+            graph.flushSharedRecords()
+            assertEquals(setOf("first", "second"), shared.records.map { it.id }.toSet())
+            assertEquals("完成", shared.records.single { it.id == "first" }.result)
+            repeat(40) { graph.addNotice("notice $it") }
+            assertEquals((8 until 40).map { "notice $it" }, graph.notices.value)
+        } finally { graph.shutdown() }
+    }
+
+    @Test fun twPlaceholderSharedRuntimeStartsWithoutAccountStartLease() = runBlocking {
+        val shared = SyntheticSharedData(serverId = GameServer.TW_SONET.storageId, loginId = "", password = "")
+        val data = directory.root.toPath().resolve("tw-shared-runtime")
+        val device = UiTestNoIoDevice()
+        val graph = DesktopAppGraph(data, suppliedDevice = device, startupUpdates = false, sharedData = shared)
+        val leaseRoot = directory.root.toPath().resolve("tw-shared-leases")
+        val service = GraphControlService(graph, "tw-worker", "台服设备", UserResourceLeases(leaseRoot), leaseRoot)
+        try {
+            service.execute(ControlOps.ACCOUNT_SELECT, buildJsonObject { put("id", 5) })
+            // 台服占位账号不占账号启动锁：锁已被持有时仍可启动入口任务（随后因未连接模拟器失败）。
+            AccountStartLease.acquire(leaseRoot, shared.authorityId, 5).use {
+                val failure = runCatching {
+                    service.execute(ControlOps.START, buildJsonObject { put("task", "ENTRY") })
+                }.exceptionOrNull()
+                assertTrue(failure?.message.orEmpty().contains("请先连接此实例的模拟器"))
+            }
+            assertEquals(0, device.attemptedIo.get())
+        } finally { service.shutdown() }
+    }
+
+    private class SyntheticSharedData(
+        private val serverId: String = GameServer.CN_XIAOMI.storageId,
+        private val loginId: String = "unused-uid",
+        private val password: String = "unused-memory-secret",
+    ) : SharedDataAccess {
+        override val authorityId = "synthetic-authority"
+        var currentStrategy = LabyrinthStrategySettings(playerWeight = 63)
+        var revision = 1L
+        var updatedAt = 1L
+        var verifiedUid: Long? = null
+        var options = LabyrinthRerollSettings()
+        var defaults = DesktopPreferences(goals = listOf(DesktopGoal(1, 3)), selectedTask = "REROLL")
+        val records = CopyOnWriteArrayList<DesktopRunRecord>()
+        override suspend fun taskData(accountId: Long) = SharedTaskData(
+            SharedAccountMetadata(accountId, "synthetic", serverId, null, updatedAt), loginId, password,
+            options, currentStrategy, revision, DesktopSettings(), verifiedUid, defaults)
+        override suspend fun settings() = DesktopSettings()
+        override suspend fun updateGameUid(accountId: Long, uid: String) { verifiedUid = uid.toLong() }
+        override suspend fun saveReroll(accountId: Long, value: LabyrinthRerollSettings) { options = value }
+        override suspend fun putRecord(sessionId: String, deviceName: String, accountId: Long?, record: DesktopRunRecord) { records += record }
+    }
+}

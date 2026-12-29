@@ -1,0 +1,3467 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "database": "master.mdb（台服）",
+    "capturedAt": "2026-12-26",
+    "tables": {
+      "unitRole": "v1_5450732323631cfee4361941f96a658a025f582fdb5ab97066a36c09b6887522",
+      "unitAttribute": "v1_b4484ae051dfeaf5ee725b5fb7ccfa51e8bc8086a91e2a86dd9324e5c6684e07",
+      "unitName": "v1_ed1b52317ac09b3d790c8feebcfb4fb224b0a1cf16034f167e128f147a09da36",
+      "character": "v1_5b1381cea6690da0c148e5e9e5f7ca6219f37598dc5d471c2e0ee373cdd3efa6",
+      "guildPool": "v1_a4235c43a8c00a04ed69d0cf1c1d2371622de5f2202471678b70f7c84614898a",
+      "guild": "v1_15d1ee9a943b8aff3bad50f6690706a32ee78001d43b3c2462480151a458d458",
+      "enemy": "v1_06962a9c03b7829fad3fa0f3bb100409d61cdb1117bcae94be2bf7d46a77c4bc"
+    },
+    "notes": "角色屬性/職階（371 條 unit，包含換裝；職階已轉為工程 roleClass 詞表简体）、公會角色池（印記「從公會角色中選 3 位」的對象；guildId 為公會表 1–14 的選擇順序，其餘公會為 null）與 3/5 層 BOSS 名/各等級 HP 皆直讀台服 master.mdb；讀法與欄位見 docs/tw-jp-research.md §6.5、docs/lab-guild-start.md、docs/lab-boss-pool.md。"
+  },
+  "units": [
+    {
+      "id": "100101",
+      "characterId": "1001",
+      "name": "日和",
+      "attribute": "FIRE",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "100201",
+      "characterId": "1002",
+      "name": "優衣",
+      "attribute": "LIGHT",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "100301",
+      "characterId": "1003",
+      "name": "怜",
+      "attribute": "WIND",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "100401",
+      "characterId": "1004",
+      "name": "禊",
+      "attribute": "FIRE",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "100501",
+      "characterId": "1005",
+      "name": "茉莉",
+      "attribute": "FIRE",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "100601",
+      "characterId": "1006",
+      "name": "茜里",
+      "attribute": "DARK",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "100701",
+      "characterId": "1007",
+      "name": "宮子",
+      "attribute": "DARK",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "100801",
+      "characterId": "1008",
+      "name": "雪",
+      "attribute": "DARK",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "100901",
+      "characterId": "1009",
+      "name": "杏奈",
+      "attribute": "DARK",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "101001",
+      "characterId": "1010",
+      "name": "真步",
+      "attribute": "FIRE",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "101101",
+      "characterId": "1011",
+      "name": "璃乃",
+      "attribute": "FIRE",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "101201",
+      "characterId": "1012",
+      "name": "初音",
+      "attribute": "LIGHT",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "101301",
+      "characterId": "1013",
+      "name": "七七香",
+      "attribute": "DARK",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "101401",
+      "characterId": "1014",
+      "name": "霞",
+      "attribute": "LIGHT",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "101501",
+      "characterId": "1015",
+      "name": "美里",
+      "attribute": "WIND",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "101601",
+      "characterId": "1016",
+      "name": "鈴奈",
+      "attribute": "LIGHT",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "101701",
+      "characterId": "1017",
+      "name": "香織",
+      "attribute": "FIRE",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "101801",
+      "characterId": "1018",
+      "name": "伊緒",
+      "attribute": "DARK",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "102001",
+      "characterId": "1020",
+      "name": "美美",
+      "attribute": "WIND",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "102101",
+      "characterId": "1021",
+      "name": "胡桃",
+      "attribute": "WIND",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "102201",
+      "characterId": "1022",
+      "name": "依里",
+      "attribute": "DARK",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "102301",
+      "characterId": "1023",
+      "name": "綾音",
+      "attribute": "WIND",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "102501",
+      "characterId": "1025",
+      "name": "鈴莓",
+      "attribute": "WIND",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "102601",
+      "characterId": "1026",
+      "name": "鈴",
+      "attribute": "WIND",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "102701",
+      "characterId": "1027",
+      "name": "惠理子",
+      "attribute": "DARK",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "102801",
+      "characterId": "1028",
+      "name": "咲戀",
+      "attribute": "FIRE",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "102901",
+      "characterId": "1029",
+      "name": "望",
+      "attribute": "LIGHT",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "103001",
+      "characterId": "1030",
+      "name": "妮諾",
+      "attribute": "FIRE",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "103101",
+      "characterId": "1031",
+      "name": "忍",
+      "attribute": "DARK",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "103201",
+      "characterId": "1032",
+      "name": "秋乃",
+      "attribute": "FIRE",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "103301",
+      "characterId": "1033",
+      "name": "真陽",
+      "attribute": "WIND",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "103401",
+      "characterId": "1034",
+      "name": "優花梨",
+      "attribute": "LIGHT",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "103601",
+      "characterId": "1036",
+      "name": "鏡華",
+      "attribute": "WATER",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "103701",
+      "characterId": "1037",
+      "name": "智",
+      "attribute": "WIND",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "103801",
+      "characterId": "1038",
+      "name": "栞",
+      "attribute": "WIND",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "104001",
+      "characterId": "1040",
+      "name": "碧",
+      "attribute": "WIND",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "104201",
+      "characterId": "1042",
+      "name": "千歌",
+      "attribute": "WIND",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "104301",
+      "characterId": "1043",
+      "name": "真琴",
+      "attribute": "DARK",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "104401",
+      "characterId": "1044",
+      "name": "伊莉亞",
+      "attribute": "DARK",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "104501",
+      "characterId": "1045",
+      "name": "空花",
+      "attribute": "DARK",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "104601",
+      "characterId": "1046",
+      "name": "珠希",
+      "attribute": "DARK",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "104701",
+      "characterId": "1047",
+      "name": "純",
+      "attribute": "FIRE",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "104801",
+      "characterId": "1048",
+      "name": "美冬",
+      "attribute": "WATER",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "104901",
+      "characterId": "1049",
+      "name": "靜流",
+      "attribute": "LIGHT",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "105001",
+      "characterId": "1050",
+      "name": "美咲",
+      "attribute": "DARK",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "105101",
+      "characterId": "1051",
+      "name": "深月",
+      "attribute": "DARK",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "105201",
+      "characterId": "1052",
+      "name": "莉瑪",
+      "attribute": "WIND",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "105301",
+      "characterId": "1053",
+      "name": "莫妮卡",
+      "attribute": "WIND",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "105401",
+      "characterId": "1054",
+      "name": "紡希",
+      "attribute": "WIND",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "105501",
+      "characterId": "1055",
+      "name": "步未",
+      "attribute": "WIND",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "105601",
+      "characterId": "1056",
+      "name": "流夏",
+      "attribute": "WATER",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "105701",
+      "characterId": "1057",
+      "name": "吉塔",
+      "attribute": "LIGHT",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "105801",
+      "characterId": "1058",
+      "name": "貪吃佩可",
+      "attribute": "LIGHT",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "105901",
+      "characterId": "1059",
+      "name": "可可蘿",
+      "attribute": "WIND",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "106001",
+      "characterId": "1060",
+      "name": "凱留",
+      "attribute": "DARK",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "106101",
+      "characterId": "1061",
+      "name": "矛依未",
+      "attribute": "FIRE",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "106301",
+      "characterId": "1063",
+      "name": "亞里莎",
+      "attribute": "WIND",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "106401",
+      "characterId": "1064",
+      "name": "雪菲",
+      "attribute": "WATER",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "106501",
+      "characterId": "1065",
+      "name": "嘉夜",
+      "attribute": "FIRE",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "106601",
+      "characterId": "1066",
+      "name": "祈梨",
+      "attribute": "FIRE",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "106701",
+      "characterId": "1067",
+      "name": "帆稀",
+      "attribute": "DARK",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "106801",
+      "characterId": "1068",
+      "name": "拉比林斯達",
+      "attribute": "LIGHT",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "106901",
+      "characterId": "1069",
+      "name": "霸瞳皇帝",
+      "attribute": "DARK",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "107001",
+      "characterId": "1070",
+      "name": "似似花",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "107101",
+      "characterId": "1071",
+      "name": "克莉絲提娜",
+      "attribute": "FIRE",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "107501",
+      "characterId": "1075",
+      "name": "貪吃佩可（夏日）",
+      "attribute": "WATER",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "107601",
+      "characterId": "1076",
+      "name": "可可蘿（夏日）",
+      "attribute": "WATER",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "107701",
+      "characterId": "1077",
+      "name": "鈴莓（夏日）",
+      "attribute": "WATER",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "107801",
+      "characterId": "1078",
+      "name": "凱留（夏日）",
+      "attribute": "WATER",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "107901",
+      "characterId": "1079",
+      "name": "珠希（夏日）",
+      "attribute": "WATER",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "108001",
+      "characterId": "1080",
+      "name": "美冬（夏日）",
+      "attribute": "WATER",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "108101",
+      "characterId": "1081",
+      "name": "忍（萬聖節）",
+      "attribute": "FIRE",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "108201",
+      "characterId": "1082",
+      "name": "宮子（萬聖節）",
+      "attribute": "DARK",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "108301",
+      "characterId": "1083",
+      "name": "美咲（萬聖節）",
+      "attribute": "DARK",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "108401",
+      "characterId": "1084",
+      "name": "千歌（聖誕節）",
+      "attribute": "WATER",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "108501",
+      "characterId": "1085",
+      "name": "胡桃（聖誕節）",
+      "attribute": "WATER",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "108601",
+      "characterId": "1086",
+      "name": "綾音（聖誕節）",
+      "attribute": "WATER",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "108701",
+      "characterId": "1087",
+      "name": "日和（新年）",
+      "attribute": "LIGHT",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "108801",
+      "characterId": "1088",
+      "name": "優衣（新年）",
+      "attribute": "LIGHT",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "108901",
+      "characterId": "1089",
+      "name": "怜（新年）",
+      "attribute": "WATER",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "109001",
+      "characterId": "1090",
+      "name": "惠理子（情人節）",
+      "attribute": "FIRE",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "109101",
+      "characterId": "1091",
+      "name": "靜流（情人節）",
+      "attribute": "FIRE",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "109201",
+      "characterId": "1092",
+      "name": "安",
+      "attribute": "LIGHT",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "109301",
+      "characterId": "1093",
+      "name": "露",
+      "attribute": "DARK",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "109401",
+      "characterId": "1094",
+      "name": "古蕾婭",
+      "attribute": "FIRE",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "109501",
+      "characterId": "1095",
+      "name": "空花（大江戶）",
+      "attribute": "FIRE",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "109601",
+      "characterId": "1096",
+      "name": "妮諾（大江戶）",
+      "attribute": "FIRE",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "109701",
+      "characterId": "1097",
+      "name": "雷姆",
+      "attribute": "WATER",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "109801",
+      "characterId": "1098",
+      "name": "拉姆",
+      "attribute": "WIND",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "109901",
+      "characterId": "1099",
+      "name": "愛蜜莉雅",
+      "attribute": "FIRE",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "110001",
+      "characterId": "1100",
+      "name": "鈴奈（夏日）",
+      "attribute": "WATER",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "110101",
+      "characterId": "1101",
+      "name": "伊緒（夏日）",
+      "attribute": "WATER",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "110301",
+      "characterId": "1103",
+      "name": "咲戀（夏日）",
+      "attribute": "WATER",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "110401",
+      "characterId": "1104",
+      "name": "真琴（夏日）",
+      "attribute": "WATER",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "110501",
+      "characterId": "1105",
+      "name": "香織（夏日）",
+      "attribute": "WATER",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "110601",
+      "characterId": "1106",
+      "name": "真步（夏日）",
+      "attribute": "FIRE",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "110701",
+      "characterId": "1107",
+      "name": "碧（插班生）",
+      "attribute": "WIND",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "110801",
+      "characterId": "1108",
+      "name": "克蘿依",
+      "attribute": "DARK",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "110901",
+      "characterId": "1109",
+      "name": "琪愛兒",
+      "attribute": "WIND",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "111001",
+      "characterId": "1110",
+      "name": "優妮",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "111101",
+      "characterId": "1111",
+      "name": "鏡華（萬聖節）",
+      "attribute": "FIRE",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "111201",
+      "characterId": "1112",
+      "name": "禊（萬聖節）",
+      "attribute": "FIRE",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "111301",
+      "characterId": "1113",
+      "name": "美美（萬聖節）",
+      "attribute": "FIRE",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "111401",
+      "characterId": "1114",
+      "name": "露娜",
+      "attribute": "DARK",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "111501",
+      "characterId": "1115",
+      "name": "克莉絲提娜（聖誕節）",
+      "attribute": "WATER",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "111601",
+      "characterId": "1116",
+      "name": "望（聖誕節）",
+      "attribute": "WATER",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "111701",
+      "characterId": "1117",
+      "name": "伊莉亞（聖誕節）",
+      "attribute": "WATER",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "111801",
+      "characterId": "1118",
+      "name": "貪吃佩可（新年）",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "111901",
+      "characterId": "1119",
+      "name": "可可蘿（新年）",
+      "attribute": "LIGHT",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "112001",
+      "characterId": "1120",
+      "name": "凱留（新年）",
+      "attribute": "DARK",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "112101",
+      "characterId": "1121",
+      "name": "鈴莓（新年）",
+      "attribute": "LIGHT",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "112201",
+      "characterId": "1122",
+      "name": "霞（魔法少女）",
+      "attribute": "LIGHT",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "112301",
+      "characterId": "1123",
+      "name": "栞（魔法少女）",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "112401",
+      "characterId": "1124",
+      "name": "卯月（NGs）",
+      "attribute": "LIGHT",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "112501",
+      "characterId": "1125",
+      "name": "凜（NGs）",
+      "attribute": "WATER",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "112601",
+      "characterId": "1126",
+      "name": "未央（NGs）",
+      "attribute": "FIRE",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "112701",
+      "characterId": "1127",
+      "name": "鈴（遊俠）",
+      "attribute": "WIND",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "112801",
+      "characterId": "1128",
+      "name": "真陽（遊俠）",
+      "attribute": "WIND",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "112901",
+      "characterId": "1129",
+      "name": "璃乃（奇幻）",
+      "attribute": "WIND",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "113001",
+      "characterId": "1130",
+      "name": "步未（奇幻）",
+      "attribute": "WIND",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "113101",
+      "characterId": "1131",
+      "name": "流夏（夏日）",
+      "attribute": "WATER",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "113201",
+      "characterId": "1132",
+      "name": "杏奈（夏日）",
+      "attribute": "WATER",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "113301",
+      "characterId": "1133",
+      "name": "七七香（夏日）",
+      "attribute": "WATER",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "113401",
+      "characterId": "1134",
+      "name": "初音（夏日）",
+      "attribute": "WATER",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "113501",
+      "characterId": "1135",
+      "name": "美里（夏日）",
+      "attribute": "WATER",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "113601",
+      "characterId": "1136",
+      "name": "純（夏日）",
+      "attribute": "FIRE",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "113701",
+      "characterId": "1137",
+      "name": "茜里（天使）",
+      "attribute": "LIGHT",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "113801",
+      "characterId": "1138",
+      "name": "依里（天使）",
+      "attribute": "LIGHT",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "113901",
+      "characterId": "1139",
+      "name": "紡希（萬聖節）",
+      "attribute": "DARK",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "114001",
+      "characterId": "1140",
+      "name": "怜（萬聖節）",
+      "attribute": "DARK",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "114101",
+      "characterId": "1141",
+      "name": "茉莉（萬聖節）",
+      "attribute": "DARK",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "114201",
+      "characterId": "1142",
+      "name": "莫妮卡（魔法少女）",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "114301",
+      "characterId": "1143",
+      "name": "智（魔法少女）",
+      "attribute": "LIGHT",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "114401",
+      "characterId": "1144",
+      "name": "秋乃（聖誕節）",
+      "attribute": "LIGHT",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "114501",
+      "characterId": "1145",
+      "name": "咲戀（聖誕節）",
+      "attribute": "LIGHT",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "114601",
+      "characterId": "1146",
+      "name": "優花梨（聖誕節）",
+      "attribute": "LIGHT",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "114701",
+      "characterId": "1147",
+      "name": "矛依未（新年）",
+      "attribute": "FIRE",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "115001",
+      "characterId": "1150",
+      "name": "似似花（新年）",
+      "attribute": "WIND",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "115501",
+      "characterId": "1155",
+      "name": "可可蘿（祭服）",
+      "attribute": "WIND",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "115601",
+      "characterId": "1156",
+      "name": "優衣（祭服）",
+      "attribute": "WIND",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "115701",
+      "characterId": "1157",
+      "name": "霞（夏日）",
+      "attribute": "WATER",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "115801",
+      "characterId": "1158",
+      "name": "莉瑪（灰姑娘）",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "115901",
+      "characterId": "1159",
+      "name": "真琴（灰姑娘）",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "116001",
+      "characterId": "1160",
+      "name": "真步（灰姑娘）",
+      "attribute": "LIGHT",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "116201",
+      "characterId": "1162",
+      "name": "克蘿依（聖學祭）",
+      "attribute": "WIND",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "116301",
+      "characterId": "1163",
+      "name": "琪愛兒（聖學祭）",
+      "attribute": "WIND",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "116401",
+      "characterId": "1164",
+      "name": "優妮（聖學祭）",
+      "attribute": "WIND",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "116501",
+      "characterId": "1165",
+      "name": "祈梨（時空旅行）",
+      "attribute": "FIRE",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "116601",
+      "characterId": "1166",
+      "name": "嘉夜（時空旅行）",
+      "attribute": "WIND",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "116701",
+      "characterId": "1167",
+      "name": "碧（工作服）",
+      "attribute": "FIRE",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "116801",
+      "characterId": "1168",
+      "name": "珠希（工作服）",
+      "attribute": "FIRE",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "116901",
+      "characterId": "1169",
+      "name": "美冬（工作服）",
+      "attribute": "FIRE",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "117001",
+      "characterId": "1170",
+      "name": "惠理子（夏日）",
+      "attribute": "WATER",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "117101",
+      "characterId": "1171",
+      "name": "靜流（夏日）",
+      "attribute": "WATER",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "117201",
+      "characterId": "1172",
+      "name": "望（夏日）",
+      "attribute": "WATER",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "117301",
+      "characterId": "1173",
+      "name": "千歌（夏日）",
+      "attribute": "WATER",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "117401",
+      "characterId": "1174",
+      "name": "紡希（夏日）",
+      "attribute": "WATER",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "117501",
+      "characterId": "1175",
+      "name": "深月（大江戶）",
+      "attribute": "DARK",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "117601",
+      "characterId": "1176",
+      "name": "雪（大江戶）",
+      "attribute": "LIGHT",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "117701",
+      "characterId": "1177",
+      "name": "香織（萬聖節）",
+      "attribute": "FIRE",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "117801",
+      "characterId": "1178",
+      "name": "妮諾（萬聖節）",
+      "attribute": "FIRE",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "117901",
+      "characterId": "1179",
+      "name": "鈴奈（萬聖節）",
+      "attribute": "DARK",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "118001",
+      "characterId": "1180",
+      "name": "克蕾琪塔",
+      "attribute": "LIGHT",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "118101",
+      "characterId": "1181",
+      "name": "蘭法",
+      "attribute": "DARK",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "118201",
+      "characterId": "1182",
+      "name": "美空",
+      "attribute": "DARK",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "118501",
+      "characterId": "1185",
+      "name": "花凜",
+      "attribute": "WIND",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "118601",
+      "characterId": "1186",
+      "name": "涅比亞",
+      "attribute": "LIGHT",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "119001",
+      "characterId": "1190",
+      "name": "伊緒（黑暗）",
+      "attribute": "DARK",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "119101",
+      "characterId": "1191",
+      "name": "空花（黑暗）",
+      "attribute": "DARK",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "119201",
+      "characterId": "1192",
+      "name": "真陽（聖誕節）",
+      "attribute": "WIND",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "119301",
+      "characterId": "1193",
+      "name": "璃乃（聖誕節）",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "119901",
+      "characterId": "1199",
+      "name": "宮子（聖誕節）",
+      "attribute": "WATER",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "120001",
+      "characterId": "1200",
+      "name": "靜流（黑暗）",
+      "attribute": "DARK",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "120701",
+      "characterId": "1207",
+      "name": "雪菲（新年）",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "120801",
+      "characterId": "1208",
+      "name": "流夏（新年）",
+      "attribute": "WATER",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "120901",
+      "characterId": "1209",
+      "name": "伊莉亞（新年）",
+      "attribute": "DARK",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "121001",
+      "characterId": "1210",
+      "name": "貪吃佩可（超載）",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "121101",
+      "characterId": "1211",
+      "name": "凱留（超載）",
+      "attribute": "LIGHT",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "121201",
+      "characterId": "1212",
+      "name": "拉比林斯達（超載）",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "121301",
+      "characterId": "1213",
+      "name": "胡桃（舞台）",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "121401",
+      "characterId": "1214",
+      "name": "美咲（舞台）",
+      "attribute": "DARK",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "121501",
+      "characterId": "1215",
+      "name": "步未（怪盜）",
+      "attribute": "DARK",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "121601",
+      "characterId": "1216",
+      "name": "祈梨（怪盜）",
+      "attribute": "DARK",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "121901",
+      "characterId": "1219",
+      "name": "杏奈（海盜）",
+      "attribute": "WATER",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "122001",
+      "characterId": "1220",
+      "name": "忍（海盜）",
+      "attribute": "WATER",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "122101",
+      "characterId": "1221",
+      "name": "碧（露營）",
+      "attribute": "WIND",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "122201",
+      "characterId": "1222",
+      "name": "優花梨（露營）",
+      "attribute": "WIND",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "122301",
+      "characterId": "1223",
+      "name": "班比",
+      "attribute": "DARK",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "122401",
+      "characterId": "1224",
+      "name": "日和（夏日）",
+      "attribute": "WATER",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "122501",
+      "characterId": "1225",
+      "name": "怜（夏日）",
+      "attribute": "WATER",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "122601",
+      "characterId": "1226",
+      "name": "優衣（夏日）",
+      "attribute": "WATER",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "122701",
+      "characterId": "1227",
+      "name": "鏡華（夏日）",
+      "attribute": "WATER",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "122801",
+      "characterId": "1228",
+      "name": "禊（夏日）",
+      "attribute": "FIRE",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "122901",
+      "characterId": "1229",
+      "name": "美美（夏日）",
+      "attribute": "WATER",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "123001",
+      "characterId": "1230",
+      "name": "愛梅斯",
+      "attribute": "LIGHT",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "123101",
+      "characterId": "1231",
+      "name": "真步（探險家）",
+      "attribute": "WIND",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "123201",
+      "characterId": "1232",
+      "name": "綾音（探險家）",
+      "attribute": "WIND",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "123301",
+      "characterId": "1233",
+      "name": "涅婭",
+      "attribute": "WATER",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "123501",
+      "characterId": "1235",
+      "name": "鈴（萬聖節）",
+      "attribute": "DARK",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "123601",
+      "characterId": "1236",
+      "name": "智（萬聖節）",
+      "attribute": "FIRE",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "123701",
+      "characterId": "1237",
+      "name": "七七香（萬聖節）",
+      "attribute": "FIRE",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "123801",
+      "characterId": "1238",
+      "name": "克莉絲提娜（狂野）",
+      "attribute": "WIND",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "123901",
+      "characterId": "1239",
+      "name": "茉莉（狂野）",
+      "attribute": "FIRE",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "124001",
+      "characterId": "1240",
+      "name": "茜里（聖誕節）",
+      "attribute": "WIND",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "124101",
+      "characterId": "1241",
+      "name": "依里（聖誕節）",
+      "attribute": "WIND",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "124201",
+      "characterId": "1242",
+      "name": "純（聖誕節）",
+      "attribute": "LIGHT",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "124501",
+      "characterId": "1245",
+      "name": "帆稀（新年）",
+      "attribute": "FIRE",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "124601",
+      "characterId": "1246",
+      "name": "美里（新年）",
+      "attribute": "LIGHT",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "124701",
+      "characterId": "1247",
+      "name": "深月（新年）",
+      "attribute": "DARK",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "124801",
+      "characterId": "1248",
+      "name": "望（解放者）",
+      "attribute": "LIGHT",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "124901",
+      "characterId": "1249",
+      "name": "嘉夜（解放者）",
+      "attribute": "LIGHT",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "125001",
+      "characterId": "1250",
+      "name": "矛依未（解放者）",
+      "attribute": "LIGHT",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "125101",
+      "characterId": "1251",
+      "name": "珠希（咖啡廳）",
+      "attribute": "WIND",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "125201",
+      "characterId": "1252",
+      "name": "莫妮卡（咖啡廳）",
+      "attribute": "WIND",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "125301",
+      "characterId": "1253",
+      "name": "可可蘿（遊俠）",
+      "attribute": "WIND",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "125401",
+      "characterId": "1254",
+      "name": "栞（遊俠）",
+      "attribute": "WIND",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "125501",
+      "characterId": "1255",
+      "name": "吉塔（術士）",
+      "attribute": "DARK",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "125601",
+      "characterId": "1256",
+      "name": "碧卡拉",
+      "attribute": "DARK",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "125701",
+      "characterId": "1257",
+      "name": "花凜（鍊金術師）",
+      "attribute": "DARK",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "125801",
+      "characterId": "1258",
+      "name": "莉莉（墮落）",
+      "attribute": "DARK",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "126001",
+      "characterId": "1260",
+      "name": "可璃亞（墮落）",
+      "attribute": "DARK",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "126101",
+      "characterId": "1261",
+      "name": "普蕾西亞（墮落）",
+      "attribute": "DARK",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "126201",
+      "characterId": "1262",
+      "name": "伊莉亞（祭服）",
+      "attribute": "WIND",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "126301",
+      "characterId": "1263",
+      "name": "雪（祭服）",
+      "attribute": "WIND",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "126401",
+      "characterId": "1264",
+      "name": "克蘿茜",
+      "attribute": "LIGHT",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "126501",
+      "characterId": "1265",
+      "name": "萊拉耶爾",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "126601",
+      "characterId": "1266",
+      "name": "似似花（夏日）",
+      "attribute": "WATER",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "126701",
+      "characterId": "1267",
+      "name": "秋乃（夏日）",
+      "attribute": "FIRE",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "126801",
+      "characterId": "1268",
+      "name": "優花梨（夏日）",
+      "attribute": "WATER",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "126901",
+      "characterId": "1269",
+      "name": "蘭法（夏日）",
+      "attribute": "WATER",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "127001",
+      "characterId": "1270",
+      "name": "空花（夏日）",
+      "attribute": "WATER",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "127101",
+      "characterId": "1271",
+      "name": "忍（夏日）",
+      "attribute": "DARK",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "127201",
+      "characterId": "1272",
+      "name": "凱留（插班生）",
+      "attribute": "FIRE",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "127301",
+      "characterId": "1273",
+      "name": "鈴奈（插班生）",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "127501",
+      "characterId": "1275",
+      "name": "咲戀（薩拉薩利亞）",
+      "attribute": "FIRE",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "127601",
+      "characterId": "1276",
+      "name": "流夏（薩拉薩利亞）",
+      "attribute": "WATER",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "127701",
+      "characterId": "1277",
+      "name": "琳德",
+      "attribute": "FIRE",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "127801",
+      "characterId": "1278",
+      "name": "烏爾姆",
+      "attribute": "FIRE",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "127901",
+      "characterId": "1279",
+      "name": "貪吃佩可（聖誕節）",
+      "attribute": "WATER",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "128001",
+      "characterId": "1280",
+      "name": "克蕾琪塔（聖誕節）",
+      "attribute": "LIGHT",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "128301",
+      "characterId": "1283",
+      "name": "祈梨（新年）",
+      "attribute": "FIRE",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "128401",
+      "characterId": "1284",
+      "name": "初音（新年）",
+      "attribute": "LIGHT",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "128501",
+      "characterId": "1285",
+      "name": "霞（新年）",
+      "attribute": "FIRE",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "128701",
+      "characterId": "1287",
+      "name": "日和（星素）",
+      "attribute": "FIRE",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "128801",
+      "characterId": "1288",
+      "name": "怜（星素）",
+      "attribute": "WIND",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "128901",
+      "characterId": "1289",
+      "name": "優衣（星素）",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "129001",
+      "characterId": "1290",
+      "name": "厄莉絲",
+      "attribute": "DARK",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "129301",
+      "characterId": "1293",
+      "name": "優妮（冬日）",
+      "attribute": "WATER",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "129401",
+      "characterId": "1294",
+      "name": "克蘿依（冬日）",
+      "attribute": "WATER",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "129501",
+      "characterId": "1295",
+      "name": "琪愛兒（冬日）",
+      "attribute": "WATER",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "129601",
+      "characterId": "1296",
+      "name": "安涅默涅",
+      "attribute": "WIND",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "129701",
+      "characterId": "1297",
+      "name": "涅妃‧涅羅",
+      "attribute": "FIRE",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "129801",
+      "characterId": "1298",
+      "name": "真琴（指揮官）",
+      "attribute": "DARK",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "129901",
+      "characterId": "1299",
+      "name": "惠理子（指揮官）",
+      "attribute": "DARK",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "130001",
+      "characterId": "1300",
+      "name": "倭",
+      "attribute": "DARK",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "130101",
+      "characterId": "1301",
+      "name": "若菜",
+      "attribute": "WIND",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "130201",
+      "characterId": "1302",
+      "name": "布武機",
+      "attribute": "FIRE",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "130701",
+      "characterId": "1307",
+      "name": "鏡華（春日）",
+      "attribute": "WIND",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "130801",
+      "characterId": "1308",
+      "name": "鈴莓（春日）",
+      "attribute": "WIND",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "130901",
+      "characterId": "1309",
+      "name": "庫露露",
+      "attribute": "LIGHT",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "131001",
+      "characterId": "1310",
+      "name": "真步（夢想樂園）",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "131101",
+      "characterId": "1311",
+      "name": "涅婭（夏日）",
+      "attribute": "FIRE",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "131201",
+      "characterId": "1312",
+      "name": "美空（夏日）",
+      "attribute": "WIND",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "131601",
+      "characterId": "1316",
+      "name": "莉莉（夏日）",
+      "attribute": "WATER",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "131701",
+      "characterId": "1317",
+      "name": "愛梅斯（夏日）",
+      "attribute": "WATER",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "131801",
+      "characterId": "1318",
+      "name": "帆稀（夏日）",
+      "attribute": "DARK",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "131901",
+      "characterId": "1319",
+      "name": "愛蜜莉雅（夏日）",
+      "attribute": "WIND",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "132001",
+      "characterId": "1320",
+      "name": "艾姬多娜（夏日）",
+      "attribute": "DARK",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "132101",
+      "characterId": "1321",
+      "name": "雷姆（夏日）",
+      "attribute": "LIGHT",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "132201",
+      "characterId": "1322",
+      "name": "望（鍊金術師）",
+      "attribute": "WATER",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "132301",
+      "characterId": "1323",
+      "name": "露易絲瑪莉",
+      "attribute": "FIRE",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "132401",
+      "characterId": "1324",
+      "name": "彩羽",
+      "attribute": "LIGHT",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "132501",
+      "characterId": "1325",
+      "name": "苑",
+      "attribute": "WATER",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "132801",
+      "characterId": "1328",
+      "name": "萊拉耶爾（聖誕節）",
+      "attribute": "FIRE",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "132901",
+      "characterId": "1329",
+      "name": "伊緒（聖誕節）",
+      "attribute": "LIGHT",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "133001",
+      "characterId": "1330",
+      "name": "格蕾斯",
+      "attribute": "DARK",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "133101",
+      "characterId": "1331",
+      "name": "薇歐莉特",
+      "attribute": "DARK",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "133201",
+      "characterId": "1332",
+      "name": "莫妮卡（新年）",
+      "attribute": "LIGHT",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "133501",
+      "characterId": "1335",
+      "name": "咲戀（新年）",
+      "attribute": "LIGHT",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "133601",
+      "characterId": "1336",
+      "name": "梅杜莎",
+      "attribute": "DARK",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "133701",
+      "characterId": "1337",
+      "name": "拉比林斯達（始源）",
+      "attribute": "WATER",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "133801",
+      "characterId": "1338",
+      "name": "似似花（始源）",
+      "attribute": "DARK",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "133901",
+      "characterId": "1339",
+      "name": "克莉絲提娜（始源）",
+      "attribute": "DARK",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "134001",
+      "characterId": "1340",
+      "name": "菲歐",
+      "attribute": "WIND",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "134301",
+      "characterId": "1343",
+      "name": "蘭法（祭服）",
+      "attribute": "WIND",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "134401",
+      "characterId": "1344",
+      "name": "千歌（祭服）",
+      "attribute": "WIND",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "134501",
+      "characterId": "1345",
+      "name": "克蘿茜（航空）",
+      "attribute": "FIRE",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "134601",
+      "characterId": "1346",
+      "name": "碧（駕駛員）",
+      "attribute": "LIGHT",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "134701",
+      "characterId": "1347",
+      "name": "鳳凰",
+      "attribute": "FIRE",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "134801",
+      "characterId": "1348",
+      "name": "紡希（吉歐‧格黑納）",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "134901",
+      "characterId": "1349",
+      "name": "華音",
+      "attribute": "FIRE",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "135001",
+      "characterId": "1350",
+      "name": "厄莉絲（夏日）",
+      "attribute": "WIND",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "135101",
+      "characterId": "1351",
+      "name": "雪菲（夏日）",
+      "attribute": "LIGHT",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "135201",
+      "characterId": "1352",
+      "name": "普蕾西亞（夏日）",
+      "attribute": "WIND",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "135301",
+      "characterId": "1353",
+      "name": "可璃亞（夏日）",
+      "attribute": "WIND",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "135401",
+      "characterId": "1354",
+      "name": "安涅默涅（夏日）",
+      "attribute": "LIGHT",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "135501",
+      "characterId": "1355",
+      "name": "埃拉",
+      "attribute": "FIRE",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "135601",
+      "characterId": "1356",
+      "name": "志那都",
+      "attribute": "WIND",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "135701",
+      "characterId": "1357",
+      "name": "日和（薩拉薩利亞）",
+      "attribute": "DARK",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "135801",
+      "characterId": "1358",
+      "name": "雪野",
+      "attribute": "WATER",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "135901",
+      "characterId": "1359",
+      "name": "剎鬼",
+      "attribute": "DARK",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "136001",
+      "characterId": "1360",
+      "name": "阿剌克涅",
+      "attribute": "FIRE",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "136101",
+      "characterId": "1361",
+      "name": "櫻",
+      "attribute": "DARK",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "136201",
+      "characterId": "1362",
+      "name": "拿娜",
+      "attribute": "FIRE",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "136301",
+      "characterId": "1363",
+      "name": "美空（聖誕節）",
+      "attribute": "WATER",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "136401",
+      "characterId": "1364",
+      "name": "優衣（聖誕節）",
+      "attribute": "FIRE",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "136501",
+      "characterId": "1365",
+      "name": "靜流（新年）",
+      "attribute": "WIND",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "136901",
+      "characterId": "1369",
+      "name": "璐璐伊",
+      "attribute": "WATER",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "137101",
+      "characterId": "1371",
+      "name": "妮諾（夏日）",
+      "attribute": "WATER",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "137401",
+      "characterId": "1374",
+      "name": "霞（修女）",
+      "attribute": "LIGHT",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "137601",
+      "characterId": "1376",
+      "name": "可可蘿（嚮導幼君）",
+      "attribute": "WIND",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "137901",
+      "characterId": "1379",
+      "name": "璃乃（新年）",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "138001",
+      "characterId": "1380",
+      "name": "薇歐莉特（黃泉鯨命）",
+      "attribute": "WATER",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "138101",
+      "characterId": "1381",
+      "name": "萊拉耶爾（完美帕菲）",
+      "attribute": "WIND",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "138201",
+      "characterId": "1382",
+      "name": "涅妃‧涅羅（鬼面佛心）",
+      "attribute": "LIGHT",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "138301",
+      "characterId": "1383",
+      "name": "貪吃佩可（阿斯特賴亞）",
+      "attribute": "FIRE",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "138701",
+      "characterId": "1387",
+      "name": "若菜（冬日）",
+      "attribute": "DARK",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "138801",
+      "characterId": "1388",
+      "name": "栞（冬日）",
+      "attribute": "WATER",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "138901",
+      "characterId": "1389",
+      "name": "格蕾斯（兔女郎）",
+      "attribute": "WATER",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "139001",
+      "characterId": "1390",
+      "name": "鏡華（哥德）",
+      "attribute": "DARK",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "139101",
+      "characterId": "1391",
+      "name": "凱留（霸瞳天星）",
+      "attribute": "DARK",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "139201",
+      "characterId": "1392",
+      "name": "美穗（少戰）",
+      "attribute": "FIRE",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "139301",
+      "characterId": "1393",
+      "name": "真穗（少戰）",
+      "attribute": "FIRE",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "139401",
+      "characterId": "1394",
+      "name": "艾麗卡（少戰）",
+      "attribute": "WIND",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "139501",
+      "characterId": "1395",
+      "name": "莉莉（女武神）",
+      "attribute": "LIGHT",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "139601",
+      "characterId": "1396",
+      "name": "可璃亞（女武神）",
+      "attribute": "LIGHT",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "139701",
+      "characterId": "1397",
+      "name": "普蕾西亞（女武神）",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "139801",
+      "characterId": "1398",
+      "name": "雪菲（真龍）",
+      "attribute": "DARK",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "139901",
+      "characterId": "1399",
+      "name": "露易絲瑪莉（夏日）",
+      "attribute": "WATER",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "140001",
+      "characterId": "1400",
+      "name": "克蕾琪塔（夏日）",
+      "attribute": "FIRE",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "140101",
+      "characterId": "1401",
+      "name": "布武機（夏日）",
+      "attribute": "DARK",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "140201",
+      "characterId": "1402",
+      "name": "班比（夏日）",
+      "attribute": "WATER",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "140301",
+      "characterId": "1403",
+      "name": "媞雅",
+      "attribute": "WATER",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "170101",
+      "characterId": "1701",
+      "name": "吉塔",
+      "attribute": "LIGHT",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "180101",
+      "characterId": "1801",
+      "name": "日和（公主）",
+      "attribute": "FIRE",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "180201",
+      "characterId": "1802",
+      "name": "優衣（公主）",
+      "attribute": "LIGHT",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "180301",
+      "characterId": "1803",
+      "name": "怜（公主）",
+      "attribute": "WIND",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "180401",
+      "characterId": "1804",
+      "name": "貪吃佩可（公主）",
+      "attribute": "LIGHT",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "180501",
+      "characterId": "1805",
+      "name": "可可蘿（公主）",
+      "attribute": "WIND",
+      "roleClass": "治疗者"
+    },
+    {
+      "id": "180601",
+      "characterId": "1806",
+      "name": "凱留（公主）",
+      "attribute": "DARK",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "180701",
+      "characterId": "1807",
+      "name": "初音＆栞",
+      "attribute": "LIGHT",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "180801",
+      "characterId": "1808",
+      "name": "禊＆美美＆鏡華",
+      "attribute": "LIGHT",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "180901",
+      "characterId": "1809",
+      "name": "秋乃＆咲戀",
+      "attribute": "FIRE",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "181001",
+      "characterId": "1810",
+      "name": "安＆古蕾婭",
+      "attribute": "FIRE",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "181101",
+      "characterId": "1811",
+      "name": "靜流＆璃乃",
+      "attribute": "LIGHT",
+      "roleClass": "掩护者"
+    },
+    {
+      "id": "181201",
+      "characterId": "1812",
+      "name": "雪菲（公主）",
+      "attribute": "WATER",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "403101",
+      "characterId": "4031",
+      "name": "骷髏",
+      "attribute": "DARK",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "403102",
+      "characterId": "4031",
+      "name": "骷髏",
+      "attribute": "DARK",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "403103",
+      "characterId": "4031",
+      "name": "骷髏",
+      "attribute": "DARK",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "404201",
+      "characterId": "4042",
+      "name": "希爾芙",
+      "attribute": "WIND",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "404205",
+      "characterId": "4042",
+      "name": "希爾芙",
+      "attribute": "WIND",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "407001",
+      "characterId": "4070",
+      "name": "似似花",
+      "attribute": "LIGHT",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "407701",
+      "characterId": "4077",
+      "name": "小魔像",
+      "attribute": "WATER",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "407702",
+      "characterId": "4077",
+      "name": "小魔像",
+      "attribute": "WATER",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "408101",
+      "characterId": "4081",
+      "name": "生命蠟燭",
+      "attribute": "FIRE",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "408401",
+      "characterId": "4084",
+      "name": "希爾芙",
+      "attribute": "WATER",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "409201",
+      "characterId": "4092",
+      "name": "古蕾婭",
+      "attribute": "LIGHT",
+      "roleClass": "攻击者"
+    },
+    {
+      "id": "409401",
+      "characterId": "4094",
+      "name": "安",
+      "attribute": "FIRE",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "418101",
+      "characterId": "4181",
+      "name": "翡翠飛龍",
+      "attribute": "DARK",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "423301",
+      "characterId": "4233",
+      "name": "紅",
+      "attribute": "WATER",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "423302",
+      "characterId": "4233",
+      "name": "藍",
+      "attribute": "WATER",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "425801",
+      "characterId": "4258",
+      "name": "莉莉（墮落）",
+      "attribute": "DARK",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "425802",
+      "characterId": "4258",
+      "name": "莉莉（墮落）",
+      "attribute": "DARK",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "426201",
+      "characterId": "4262",
+      "name": "眷屬",
+      "attribute": "WIND",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "426202",
+      "characterId": "4262",
+      "name": "眷屬",
+      "attribute": "WIND",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "427101",
+      "characterId": "4271",
+      "name": "骷髏老爸",
+      "attribute": "DARK",
+      "roleClass": "减益者"
+    },
+    {
+      "id": "430101",
+      "characterId": "4301",
+      "name": "尖刺兄弟",
+      "attribute": "WIND",
+      "roleClass": "增益者"
+    },
+    {
+      "id": "431901",
+      "characterId": "4319",
+      "name": "冰之壁",
+      "attribute": "WIND",
+      "roleClass": "妨碍者"
+    },
+    {
+      "id": "433801",
+      "characterId": "4338",
+      "name": "格列戈爾",
+      "attribute": "DARK",
+      "roleClass": "增幅者"
+    },
+    {
+      "id": "435601",
+      "characterId": "4356",
+      "name": "志那都",
+      "attribute": "WIND",
+      "roleClass": "破防者"
+    },
+    {
+      "id": "439201",
+      "characterId": "4392",
+      "name": "欠揍熊",
+      "attribute": "FIRE",
+      "roleClass": "治疗者"
+    }
+  ],
+  "guildPools": [
+    {
+      "guildId": 1,
+      "guildName": "美食殿堂",
+      "characterIds": [
+        "1060",
+        "1058",
+        "1211",
+        "1806",
+        "1804",
+        "1279",
+        "1076",
+        "1118",
+        "1272",
+        "1078",
+        "1253",
+        "1120",
+        "1376",
+        "1391",
+        "1119",
+        "1383",
+        "1075",
+        "1210",
+        "1059",
+        "1805",
+        "1155"
+      ]
+    },
+    {
+      "guildId": 2,
+      "guildName": "破曉之星",
+      "characterIds": [
+        "1003",
+        "1001",
+        "1288",
+        "1225",
+        "1140",
+        "1357",
+        "1089",
+        "1803",
+        "1287",
+        "1087",
+        "1289",
+        "1802",
+        "1364",
+        "1801",
+        "1088",
+        "1226",
+        "1002",
+        "1156",
+        "1224"
+      ]
+    },
+    {
+      "guildId": 5,
+      "guildName": "拉比林斯",
+      "characterIds": [
+        "1011",
+        "1068",
+        "1379",
+        "1200",
+        "1129",
+        "1337",
+        "1171",
+        "1193",
+        "1212",
+        "1091",
+        "1049",
+        "1811",
+        "1365"
+      ]
+    },
+    {
+      "guildId": 6,
+      "guildName": "慈樂之音",
+      "characterIds": [
+        "1054",
+        "1029",
+        "1348",
+        "1173",
+        "1116",
+        "1322",
+        "1139",
+        "1172",
+        "1174",
+        "1084",
+        "1042",
+        "1248",
+        "1344"
+      ]
+    },
+    {
+      "guildId": 11,
+      "guildName": "小小甜心",
+      "characterIds": [
+        "1036",
+        "1020",
+        "1229",
+        "1112",
+        "1307",
+        "1113",
+        "1808",
+        "1228",
+        "1111",
+        "1004",
+        "1227",
+        "1390"
+      ]
+    },
+    {
+      "guildId": 13,
+      "guildName": "森林守衛",
+      "characterIds": [
+        "1040",
+        "1015",
+        "1221",
+        "1134",
+        "1284",
+        "1135",
+        "1167",
+        "1807",
+        "1107",
+        "1012",
+        "1246",
+        "1346"
+      ]
+    },
+    {
+      "guildId": 7,
+      "guildName": "惡魔偽王國軍",
+      "characterIds": [
+        "1006",
+        "1044",
+        "1240",
+        "1220",
+        "1137",
+        "1007",
+        "1199",
+        "1271",
+        "1081",
+        "1262",
+        "1082",
+        "1117",
+        "1031",
+        "1241",
+        "1022",
+        "1138",
+        "1209"
+      ]
+    },
+    {
+      "guildId": 4,
+      "guildName": "王宮騎士團（NIGHTMARE）",
+      "characterIds": [
+        "1037",
+        "1047",
+        "1339",
+        "1236",
+        "1115",
+        "1239",
+        "1136",
+        "1141",
+        "1143",
+        "1005",
+        "1071",
+        "1238",
+        "1242"
+      ]
+    },
+    {
+      "guildId": 3,
+      "guildName": "咲戀育幼院",
+      "characterIds": [
+        "1023",
+        "1028",
+        "1308",
+        "1232",
+        "1121",
+        "1077",
+        "1213",
+        "1086",
+        "1335",
+        "1085",
+        "1103",
+        "1021",
+        "1275",
+        "1025",
+        "1145",
+        "1809"
+      ]
+    },
+    {
+      "guildId": 12,
+      "guildName": "哞哞自衛隊",
+      "characterIds": [
+        "1014",
+        "1010",
+        "1298",
+        "1231",
+        "1157",
+        "1105",
+        "1160",
+        "1374",
+        "1104",
+        "1310",
+        "1106",
+        "1122",
+        "1017",
+        "1285",
+        "1043",
+        "1159",
+        "1177"
+      ]
+    },
+    {
+      "guildId": 8,
+      "guildName": "伊麗莎白牧場",
+      "characterIds": [
+        "1038",
+        "1033",
+        "1388",
+        "1807",
+        "1123",
+        "1235",
+        "1127",
+        "1128",
+        "1158",
+        "1026",
+        "1052",
+        "1192",
+        "1254"
+      ]
+    },
+    {
+      "guildId": 9,
+      "guildName": "墨丘利財團",
+      "characterIds": [
+        "1034",
+        "1032",
+        "1268",
+        "1251",
+        "1168",
+        "1080",
+        "1809",
+        "1079",
+        "1146",
+        "1144",
+        "1046",
+        "1267",
+        "1048",
+        "1169",
+        "1222"
+      ]
+    },
+    {
+      "guildId": 10,
+      "guildName": "暮光流星群",
+      "characterIds": [
+        "1027",
+        "1056",
+        "1247",
+        "1219",
+        "1133",
+        "1009",
+        "1175",
+        "1299",
+        "1090",
+        "1276",
+        "1132",
+        "1131",
+        "1013",
+        "1237",
+        "1051",
+        "1170",
+        "1208"
+      ]
+    },
+    {
+      "guildId": 14,
+      "guildName": "月光學院",
+      "characterIds": [
+        "1016",
+        "1018",
+        "1214",
+        "1100",
+        "1329",
+        "1101",
+        "1179",
+        "1190",
+        "1083",
+        "1050",
+        "1273"
+      ]
+    },
+    {
+      "guildId": null,
+      "guildName": "純白之翼 蘭德索爾分部",
+      "characterIds": [
+        "1030",
+        "1053",
+        "1263",
+        "1215",
+        "1142",
+        "1371",
+        "1055",
+        "1178",
+        "1332",
+        "1095",
+        "1270",
+        "1096",
+        "1130",
+        "1045",
+        "1252",
+        "1008",
+        "1176",
+        "1191"
+      ]
+    },
+    {
+      "guildId": null,
+      "guildName": "聖德蕾莎女子學院（好朋友社）",
+      "characterIds": [
+        "1109",
+        "1110",
+        "1295",
+        "1162",
+        "1164",
+        "1293",
+        "1294",
+        "1163",
+        "1108"
+      ]
+    },
+    {
+      "guildId": null,
+      "guildName": "龍族巢穴",
+      "characterIds": [
+        "1066",
+        "1067",
+        "1283",
+        "1166",
+        "1216",
+        "1245",
+        "1249",
+        "1165",
+        "1065",
+        "1318"
+      ]
+    },
+    {
+      "guildId": null,
+      "guildName": "里士滿工商會",
+      "characterIds": [
+        "1400",
+        "1180",
+        "1280"
+      ]
+    },
+    {
+      "guildId": null,
+      "guildName": "憤怒‧軍團",
+      "characterIds": [
+        "1269",
+        "1181",
+        "1312",
+        "1923",
+        "1182",
+        "1343",
+        "1363",
+        "1311",
+        "1233"
+      ]
+    },
+    {
+      "guildId": null,
+      "guildName": "幻變少女",
+      "characterIds": [
+        "1261",
+        "1258",
+        "1396",
+        "1352",
+        "1353",
+        "1395",
+        "1397",
+        "1316",
+        "1260"
+      ]
+    },
+    {
+      "guildId": null,
+      "guildName": "蠻賊三姊妹",
+      "characterIds": [
+        "1301",
+        "1302",
+        "1401",
+        "1300",
+        "1387"
+      ]
+    },
+    {
+      "guildId": null,
+      "guildName": "阿爾克絲鍊金堂",
+      "characterIds": [
+        "1324",
+        "1323",
+        "1399",
+        "1325"
+      ]
+    },
+    {
+      "guildId": null,
+      "guildName": "new generations",
+      "characterIds": [
+        "1125",
+        "1124",
+        "1126"
+      ]
+    }
+  ],
+  "bosses": [
+    {
+      "id": "301206",
+      "name": "碎裂魔像",
+      "floor": 3,
+      "levels": [
+        {
+          "level": 350,
+          "hp": 60000000
+        },
+        {
+          "level": 365,
+          "hp": 78000000
+        },
+        {
+          "level": 380,
+          "hp": 96000000
+        },
+        {
+          "level": 400,
+          "hp": 120000000
+        },
+        {
+          "level": 420,
+          "hp": 162000000
+        },
+        {
+          "level": 440,
+          "hp": 182000000
+        },
+        {
+          "level": 460,
+          "hp": 202000000
+        },
+        {
+          "level": 480,
+          "hp": 222000000
+        },
+        {
+          "level": 500,
+          "hp": 242000000
+        }
+      ]
+    },
+    {
+      "id": "303306",
+      "name": "闇黑石像鬼",
+      "floor": 3,
+      "levels": [
+        {
+          "level": 350,
+          "hp": 60000000
+        },
+        {
+          "level": 365,
+          "hp": 78000000
+        },
+        {
+          "level": 380,
+          "hp": 96000000
+        },
+        {
+          "level": 400,
+          "hp": 120000000
+        },
+        {
+          "level": 420,
+          "hp": 162000000
+        },
+        {
+          "level": 440,
+          "hp": 210000000
+        },
+        {
+          "level": 460,
+          "hp": 240000000
+        },
+        {
+          "level": 480,
+          "hp": 288000000
+        },
+        {
+          "level": 500,
+          "hp": 384000000
+        }
+      ]
+    },
+    {
+      "id": "306604",
+      "name": "猛毒火蠑螈",
+      "floor": 3,
+      "levels": [
+        {
+          "level": 350,
+          "hp": 50000000
+        },
+        {
+          "level": 365,
+          "hp": 65000000
+        },
+        {
+          "level": 380,
+          "hp": 80000000
+        },
+        {
+          "level": 400,
+          "hp": 100000000
+        },
+        {
+          "level": 420,
+          "hp": 135000000
+        },
+        {
+          "level": 440,
+          "hp": 175000000
+        },
+        {
+          "level": 460,
+          "hp": 200000000
+        },
+        {
+          "level": 480,
+          "hp": 240000000
+        },
+        {
+          "level": 500,
+          "hp": 320000000
+        }
+      ]
+    },
+    {
+      "id": "312505",
+      "name": "厄勒克特拉夫人",
+      "floor": 3,
+      "levels": [
+        {
+          "level": 350,
+          "hp": 60000000
+        },
+        {
+          "level": 365,
+          "hp": 78000000
+        },
+        {
+          "level": 380,
+          "hp": 96000000
+        },
+        {
+          "level": 400,
+          "hp": 120000000
+        },
+        {
+          "level": 420,
+          "hp": 162000000
+        },
+        {
+          "level": 440,
+          "hp": 210000000
+        },
+        {
+          "level": 460,
+          "hp": 240000000
+        },
+        {
+          "level": 480,
+          "hp": 288000000
+        },
+        {
+          "level": 500,
+          "hp": 384000000
+        }
+      ]
+    },
+    {
+      "id": "319604",
+      "name": "冰霜獵犬",
+      "floor": 3,
+      "levels": [
+        {
+          "level": 350,
+          "hp": 80000000
+        },
+        {
+          "level": 365,
+          "hp": 104000000
+        },
+        {
+          "level": 380,
+          "hp": 128000000
+        },
+        {
+          "level": 400,
+          "hp": 160000000
+        },
+        {
+          "level": 420,
+          "hp": 216000000
+        },
+        {
+          "level": 440,
+          "hp": 280000000
+        },
+        {
+          "level": 460,
+          "hp": 320000000
+        },
+        {
+          "level": 480,
+          "hp": 384000000
+        },
+        {
+          "level": 500,
+          "hp": 512000000
+        }
+      ]
+    },
+    {
+      "id": "301701",
+      "name": "賈巴沃克",
+      "floor": 5,
+      "levels": [
+        {
+          "level": 500,
+          "hp": 160000000
+        },
+        {
+          "level": 515,
+          "hp": 168000000
+        },
+        {
+          "level": 530,
+          "hp": 184000000
+        },
+        {
+          "level": 550,
+          "hp": 200000000
+        },
+        {
+          "level": 570,
+          "hp": 450000000
+        },
+        {
+          "level": 590,
+          "hp": 650000000
+        },
+        {
+          "level": 610,
+          "hp": 800000000
+        },
+        {
+          "level": 630,
+          "hp": 1200000000
+        },
+        {
+          "level": 650,
+          "hp": 1600000000
+        }
+      ]
+    },
+    {
+      "id": "302501",
+      "name": "奇美拉",
+      "floor": 5,
+      "levels": [
+        {
+          "level": 500,
+          "hp": 160000000
+        },
+        {
+          "level": 515,
+          "hp": 168000000
+        },
+        {
+          "level": 530,
+          "hp": 184000000
+        },
+        {
+          "level": 550,
+          "hp": 200000000
+        },
+        {
+          "level": 570,
+          "hp": 450000000
+        },
+        {
+          "level": 590,
+          "hp": 650000000
+        },
+        {
+          "level": 610,
+          "hp": 800000000
+        },
+        {
+          "level": 630,
+          "hp": 1200000000
+        },
+        {
+          "level": 650,
+          "hp": 1600000000
+        }
+      ]
+    },
+    {
+      "id": "310103",
+      "name": "狂怒綠龍",
+      "floor": 5,
+      "levels": [
+        {
+          "level": 500,
+          "hp": 200000000
+        },
+        {
+          "level": 515,
+          "hp": 210000000
+        },
+        {
+          "level": 530,
+          "hp": 230000000
+        },
+        {
+          "level": 550,
+          "hp": 250000000
+        },
+        {
+          "level": 570,
+          "hp": 450000000
+        },
+        {
+          "level": 590,
+          "hp": 650000000
+        },
+        {
+          "level": 610,
+          "hp": 800000000
+        },
+        {
+          "level": 630,
+          "hp": 1200000000
+        },
+        {
+          "level": 650,
+          "hp": 1600000000
+        }
+      ]
+    },
+    {
+      "id": "315004",
+      "name": "哥布林領主",
+      "floor": 5,
+      "levels": [
+        {
+          "level": 500,
+          "hp": 160000000
+        },
+        {
+          "level": 515,
+          "hp": 176000000
+        },
+        {
+          "level": 530,
+          "hp": 192000000
+        },
+        {
+          "level": 550,
+          "hp": 224000000
+        },
+        {
+          "level": 570,
+          "hp": 504000000
+        },
+        {
+          "level": 590,
+          "hp": 728000000
+        },
+        {
+          "level": 610,
+          "hp": 896000000
+        },
+        {
+          "level": 630,
+          "hp": 940000000
+        },
+        {
+          "level": 650,
+          "hp": 1300000000
+        }
+      ]
+    },
+    {
+      "id": "319401",
+      "name": "究極守護獸",
+      "floor": 5,
+      "levels": [
+        {
+          "level": 500,
+          "hp": 160000000
+        },
+        {
+          "level": 515,
+          "hp": 168000000
+        },
+        {
+          "level": 530,
+          "hp": 184000000
+        },
+        {
+          "level": 550,
+          "hp": 200000000
+        },
+        {
+          "level": 570,
+          "hp": 450000000
+        },
+        {
+          "level": 590,
+          "hp": 650000000
+        },
+        {
+          "level": 610,
+          "hp": 800000000
+        },
+        {
+          "level": 630,
+          "hp": 1300000000
+        },
+        {
+          "level": 650,
+          "hp": 1700000000
+        }
+      ]
+    }
+  ]
+}

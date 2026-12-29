@@ -1,0 +1,1382 @@
+{
+  "schemaVersion": 1,
+  "assets": [
+    {
+      "id": "home.adventure",
+      "file": "vision/adventure.bmp",
+      "kind": "template",
+      "width": 129,
+      "height": 134,
+      "sha256": "b09af46dd071126e45b4b2c5bb43375bd9bc8801b2389f95090f411bb08e7b97",
+      "anchor": "home"
+    },
+    {
+      "id": "guild.confirm",
+      "file": "vision/guild_confirm.bmp",
+      "kind": "template",
+      "width": 96,
+      "height": 55,
+      "sha256": "7d51bd031bae5a3a22b4078ad2bd9723b682c860c4fda3832c2b7f6a1a0e4dd8",
+      "anchor": "guild_select"
+    },
+    {
+      "id": "battle.confirm",
+      "file": "vision/battle_confirm.bmp",
+      "kind": "template",
+      "width": 107,
+      "height": 64,
+      "sha256": "9db00e9e5bdc00e66b6b91e8c0615c8eac6b763c23b96357be938960cb0486b4",
+      "anchor": "battle_prepare"
+    },
+    {
+      "id": "entry.battle_challenge.button",
+      "file": "vision/battle_challenge/battle_challenge_button.png",
+      "kind": "template",
+      "width": 440,
+      "height": 125,
+      "sha256": "9145142899860f607685434efc180842c2c95770c327f02941204c8d654ccf91",
+      "anchor": "battle_challenge"
+    },
+    {
+      "id": "entry.battle_challenge.header.normal",
+      "file": "vision/battle_challenge/battle_challenge_header_normal.png",
+      "kind": "template",
+      "width": 620,
+      "height": 100,
+      "sha256": "f574a0913630538ca5794b6f3ffc7a3a0effc3f6560ed3df3a0ffdad1b27919d",
+      "anchor": "battle_challenge"
+    },
+    {
+      "id": "entry.battle_challenge.suffix.normal",
+      "file": "vision/battle_challenge/battle_challenge_normal_suffix.png",
+      "kind": "template",
+      "width": 135,
+      "height": 60,
+      "sha256": "a7845826df5f996fc286f0ea4dd40718457e0d7249db18f9a2fdb29b69dc4023",
+      "anchor": "battle_challenge"
+    },
+    {
+      "id": "entry.battle_challenge.suffix.extreme",
+      "file": "vision/battle_challenge/battle_challenge_extreme_suffix.png",
+      "kind": "template",
+      "width": 135,
+      "height": 60,
+      "sha256": "4dce6773ced0142ed0c846cbc6be24ef46dd054cb2600cc747e92bb45568eb96",
+      "anchor": "battle_challenge"
+    },
+    {
+      "id": "entry.battle_challenge.view_map_button",
+      "file": "vision/battle_challenge/battle_challenge_view_map_button.png",
+      "kind": "template",
+      "width": 440,
+      "height": 125,
+      "sha256": "7e402732bbfb608fa86ebd5b7d9e5ae3ef867ddedb9f36521446b0ac5ae04a65",
+      "anchor": "battle_challenge"
+    },
+    {
+      "id": "entry.battle_team.cancel_button",
+      "file": "vision/battle_team_selection/battle_team_selection_cancel_button.png",
+      "kind": "template",
+      "width": 270,
+      "height": 110,
+      "sha256": "0f567cb113390f620bf3cb3478a5e1d14006ee6b8b37e9acabd876f3832cd13b",
+      "anchor": "battle_team_selection"
+    },
+    {
+      "id": "entry.battle_team.current_members_summary",
+      "file": "vision/battle_team_selection/battle_team_selection_current_members_summary.png",
+      "kind": "template",
+      "width": 1100,
+      "height": 60,
+      "sha256": "1ef76cff7232dd43aa10555743e22a0a2ff26024e77d7eb263b895d79fb4d538",
+      "anchor": "battle_team_selection"
+    },
+    {
+      "id": "entry.battle_team.filter_bar",
+      "file": "vision/battle_team_selection/battle_team_selection_filter_bar.png",
+      "kind": "template",
+      "width": 1040,
+      "height": 80,
+      "sha256": "563d40918331adcabe0f5cf96217a19abe6fe995845b9b7c941642ad643afa05",
+      "anchor": "battle_team_selection"
+    },
+    {
+      "id": "entry.battle_team.header",
+      "file": "vision/battle_team_selection/battle_team_selection_header.png",
+      "kind": "template",
+      "width": 1840,
+      "height": 90,
+      "sha256": "0aad80987bbb058769ab9728c509a8a6e74979510e26f3fe0465bf59f3683796",
+      "anchor": "battle_team_selection"
+    },
+    {
+      "id": "entry.battle_team.start_button",
+      "file": "vision/battle_team_selection/battle_team_selection_start_button.png",
+      "kind": "template",
+      "width": 270,
+      "height": 110,
+      "sha256": "8620605628410a0cda3aee6e7959abbc2f865f0b5c3b360eb56d29241e0cb69c",
+      "anchor": "battle_team_selection"
+    },
+    {
+      "id": "guild.labilins",
+      "file": "vision/guild_labilins.bmp",
+      "kind": "template",
+      "width": 185,
+      "height": 50,
+      "sha256": "6111ceede5a173d4469d34d2292a14e2447dcb8f5207c88879799e3064a69e40",
+      "anchor": "guild_select"
+    },
+    {
+      "id": "labyrinth.entry",
+      "file": "vision/labyrinth.bmp",
+      "kind": "template",
+      "width": 204,
+      "height": 163,
+      "sha256": "05849fc4f189a7c8b66bd9bbb0de3b7e31793469cef303a949bb24c169143b80",
+      "anchor": "adventure_menu"
+    },
+    {
+      "id": "labyrinth.start",
+      "file": "vision/labyrinth_start.bmp",
+      "kind": "template",
+      "width": 97,
+      "height": 51,
+      "sha256": "97514d1b3ed78ebf7ddde95d8ff085589bfd6ebde90f65c7135a923b6c2c31bc",
+      "anchor": "labyrinth_home"
+    },
+    {
+      "id": "ticket.owned",
+      "file": "vision/ticket_owned.bmp",
+      "kind": "template",
+      "width": 379,
+      "height": 40,
+      "sha256": "48dfc7448b6e9533ca75404880fba67f5e632e869ca3d653907a5e237467aa70",
+      "anchor": "labyrinth_home"
+    },
+    {
+      "id": "guild.gourmet",
+      "file": "vision/guild_gourmet.bmp",
+      "kind": "template",
+      "width": 183,
+      "height": 54,
+      "sha256": "f48d328aa7169ff5d9db8c237309ac767adf5dd5719f8457a83cf245abda953a",
+      "anchor": "guild_select"
+    },
+    {
+      "id": "guild.dawnstar",
+      "file": "vision/guild_dawnstar.bmp",
+      "kind": "template",
+      "width": 91,
+      "height": 100,
+      "sha256": "960a62bc265747141017534cea9af49e912ee3e8437cabc0afe9170bf8d2897a",
+      "anchor": "guild_select"
+    },
+    {
+      "id": "guild.nightmare",
+      "file": "vision/guild_nightmare.bmp",
+      "kind": "template",
+      "width": 329,
+      "height": 100,
+      "sha256": "1aa64ca8d58215a0bea6f94160eb161d9cc7777fb5f4f76df15658f6ea788300",
+      "anchor": "guild_select"
+    },
+    {
+      "id": "guild.saren",
+      "file": "vision/guild_saren.bmp",
+      "kind": "template",
+      "width": 226,
+      "height": 47,
+      "sha256": "1ff0c087f0ad94b037a64761dc56dc7a803336851dbbfb6c7ca8b47912795b48",
+      "anchor": "guild_select"
+    },
+    {
+      "id": "entry.title.logo",
+      "file": "vision/entry_title_logo.bmp",
+      "kind": "template",
+      "width": 1030,
+      "height": 315,
+      "sha256": "6603f111e350203efc60d0097378355d632bcad24032d7fd61e095160846f129",
+      "anchor": "title_waiting_tap"
+    },
+    {
+      "id": "entry.title.tap_prompt",
+      "file": "vision/entry_tap_prompt.bmp",
+      "kind": "template",
+      "width": 392,
+      "height": 54,
+      "sha256": "071891f4794a732f7601b5e0103caec81eb4916e62bd0370edd3ee3768784f40",
+      "anchor": "title_waiting_tap"
+    },
+    {
+      "id": "entry.loading.notice",
+      "file": "vision/entry_loading_notice.bmp",
+      "kind": "template",
+      "width": 455,
+      "height": 43,
+      "sha256": "8c9e2bc36e06c5dcee0ca3b4677d502a965305d49617761db4393347fffa0d02",
+      "anchor": "game_loading_progress"
+    },
+    {
+      "id": "entry.loading.notice_standard",
+      "file": "vision/entry_loading_notice_standard.bmp",
+      "kind": "template",
+      "width": 164,
+      "height": 42,
+      "sha256": "948ba63007c13b30f396e5b3413400827e4abbfa2d20dc2d47fe19a436135e8d",
+      "anchor": "game_loading_progress"
+    },
+    {
+      "id": "entry.loading.progress",
+      "file": "vision/entry_loading_progress.bmp",
+      "kind": "template",
+      "width": 64,
+      "height": 28,
+      "sha256": "0a1b58443ec5c195c62554719599c68b0427873f26e941622eb4750fa0c49227",
+      "anchor": "game_loading_progress"
+    },
+    {
+      "id": "entry.data.connecting",
+      "file": "vision/entry_data_connecting.bmp",
+      "kind": "template",
+      "width": 380,
+      "height": 64,
+      "sha256": "71a4ad5ee3a7f1f01100aa5b2882e052d50ec66f0aa41fe663e88c19adcd00c8",
+      "anchor": "pre_home_data_loading"
+    },
+    {
+      "id": "entry.loading.indicator",
+      "file": "vision/entry_loading_indicator.bmp",
+      "kind": "template",
+      "width": 302,
+      "height": 64,
+      "sha256": "63f872f3da309e789381c4edf73749a54791daf9dd6f965d91e483dad06c62f8",
+      "anchor": "pre_home_data_loading"
+    },
+    {
+      "id": "entry.announcement.header",
+      "file": "vision/entry_announcement_header.bmp",
+      "kind": "template",
+      "width": 1843,
+      "height": 150,
+      "sha256": "cf802f03277a5b09f548fe4537210006fd82ccef749b5753536c60fe5af408d4",
+      "anchor": "home_announcement"
+    },
+    {
+      "id": "entry.announcement.close",
+      "file": "vision/entry_announcement_close.bmp",
+      "kind": "template",
+      "width": 406,
+      "height": 113,
+      "sha256": "8d0bc28920514f319f53c16bbd50fa3e3a78011c9b5d13117c8894dc69e2008d",
+      "anchor": "home_announcement"
+    },
+    {
+      "id": "entry.home.level",
+      "file": "vision/entry_home_level.bmp",
+      "kind": "template",
+      "width": 99,
+      "height": 35,
+      "sha256": "b57aec66895284a2f3c3dbab4959a63d3ed1908e48c81c4cd0f947244f257024",
+      "anchor": "home"
+    },
+    {
+      "id": "entry.adventure.header",
+      "file": "vision/entry_adventure_header.bmp",
+      "kind": "template",
+      "width": 420,
+      "height": 115,
+      "sha256": "1d6c10bd52bd3399d46af0f28053be2becda91c7b5fcacff4fff4175824d8ec2",
+      "anchor": "adventure"
+    },
+    {
+      "id": "entry.adventure.header_standard",
+      "file": "vision/entry_adventure_header_standard.bmp",
+      "kind": "template",
+      "width": 294,
+      "height": 110,
+      "sha256": "031ab839c5b3bb6356b75dab1fa4f92b33329e36c5788b9e3ae16d6ceda280c8",
+      "anchor": "adventure"
+    },
+    {
+      "id": "entry.adventure.labyrinth",
+      "file": "vision/entry_labyrinth_entry.bmp",
+      "kind": "template",
+      "width": 164,
+      "height": 40,
+      "sha256": "a4059f58b4371e5260d8d6fe35fc47731d4fe2d34f09e79e18432172cd16fcda",
+      "anchor": "adventure"
+    },
+    {
+      "id": "entry.dawn.start",
+      "file": "vision/entry_dawn_start.bmp",
+      "kind": "template",
+      "width": 127,
+      "height": 62,
+      "sha256": "6083133a696f26c34470e449fca4ff1af5a684db42b8e5ecb8694ca0e28db601",
+      "anchor": "dawn_realm_home"
+    },
+    {
+      "id": "entry.dawn.start_standard",
+      "file": "vision/entry_dawn_start_standard.bmp",
+      "kind": "template",
+      "width": 130,
+      "height": 58,
+      "sha256": "16915c1510a5416a012485b2a5db268e17f3a66109bd23d1cef7aa4b3b8c6bb4",
+      "anchor": "dawn_realm_home"
+    },
+    {
+      "id": "entry.dawn.active",
+      "file": "vision/entry_dawn_active.bmp",
+      "kind": "template",
+      "width": 110,
+      "height": 45,
+      "sha256": "d937d01cf497f56fffbce2a49decb0b820879fb397486717a4d45db5ce914487",
+      "anchor": "dawn_realm_home_active"
+    },
+    {
+      "id": "entry.dawn.active_standard",
+      "file": "vision/entry_dawn_active_standard.bmp",
+      "kind": "template",
+      "width": 126,
+      "height": 45,
+      "sha256": "676bf2f0f7f0bf2a547e55648ee28e2678a4f4e1d13edf8053346f427f85c1bd",
+      "anchor": "dawn_realm_home_active"
+    },
+    {
+      "id": "entry.dawn.ticket_label",
+      "file": "vision/entry_dawn_ticket_label.bmp",
+      "kind": "template",
+      "width": 285,
+      "height": 43,
+      "sha256": "930048cecac3cfe6583381f241bc6071aeb2d09c5f45a98dcba16ef29c9cfa30",
+      "anchor": "dawn_realm_home"
+    },
+    {
+      "id": "entry.dawn.ticket_label_standard",
+      "file": "vision/entry_dawn_ticket_label_standard.bmp",
+      "kind": "template",
+      "width": 266,
+      "height": 45,
+      "sha256": "8ab74732db9381c46896d01e80df4b7e484c5f56c3eff8076fd8c473d3aa1255",
+      "anchor": "dawn_realm_home"
+    },
+    {
+      "id": "entry.selection.header",
+      "file": "vision/entry_selection_header.bmp",
+      "kind": "template",
+      "width": 1956,
+      "height": 75,
+      "sha256": "c8b0e3e6067482bff6d69ec72902a7cef868017fa29dfa38fe412d48d803e8b2",
+      "anchor": "initial_character_selection"
+    },
+    {
+      "id": "entry.selection.header_standard",
+      "file": "vision/entry_selection_header_standard.bmp",
+      "kind": "template",
+      "width": 1820,
+      "height": 65,
+      "sha256": "ec90556984added1b4b6a3300627f440f5c4edc64bdfed7bd5a37ee378913fad",
+      "anchor": "initial_character_selection"
+    },
+    {
+      "id": "entry.selection.count_none",
+      "file": "vision/entry_selection_count_none.bmp",
+      "kind": "template",
+      "width": 350,
+      "height": 52,
+      "sha256": "2a552912289ecea2ddb3f06d12cbacab111140fff1c058ce0994be5e182a37a7",
+      "anchor": "initial_character_selection"
+    },
+    {
+      "id": "entry.selection.count_none_standard",
+      "file": "vision/entry_selection_count_none_standard.bmp",
+      "kind": "template",
+      "width": 321,
+      "height": 50,
+      "sha256": "99d8fabaeda64050be4103f89c700b4485f9b3f2cc83b64a3e00a6f172d18b6c",
+      "anchor": "initial_character_selection"
+    },
+    {
+      "id": "entry.selection.count_complete",
+      "file": "vision/entry_selection_count_complete.bmp",
+      "kind": "template",
+      "width": 346,
+      "height": 44,
+      "sha256": "6ba37ccac46b53de16f297d7f2d0baf9d10ef03da9f97aef74a2a556815ec85b",
+      "anchor": "initial_character_selection"
+    },
+    {
+      "id": "entry.selection.count_complete_standard",
+      "file": "vision/entry_selection_count_complete_standard.bmp",
+      "kind": "template",
+      "width": 321,
+      "height": 50,
+      "sha256": "cf5f9ac702262ceb1778af03a7c2727b34d43c788a00a735b8cb3035e27b264f",
+      "anchor": "initial_character_selection"
+    },
+    {
+      "id": "entry.selection.invite_disabled",
+      "file": "vision/entry_invite_disabled.bmp",
+      "kind": "template",
+      "width": 448,
+      "height": 109,
+      "sha256": "7e38b72782b0e12d075c3aa9f7038bd4f3858867f5d4e9fd55b5f0c72876592b",
+      "anchor": "initial_character_selection"
+    },
+    {
+      "id": "entry.selection.invite_disabled_standard",
+      "file": "vision/entry_invite_disabled_standard.bmp",
+      "kind": "template",
+      "width": 415,
+      "height": 95,
+      "sha256": "7fbc7c891748987309dc5cb396f2edf8d245615308aa0c46263ddc0967747742",
+      "anchor": "initial_character_selection"
+    },
+    {
+      "id": "entry.selection.invite_enabled",
+      "file": "vision/entry_invite_enabled.bmp",
+      "kind": "template",
+      "width": 445,
+      "height": 113,
+      "sha256": "d7db46accc1394f4f14aa90af3a474d2395c04dd1df0db8ab7ccfc7ecdabc08d",
+      "anchor": "initial_character_selection"
+    },
+    {
+      "id": "entry.selection.invite_enabled_standard",
+      "file": "vision/entry_invite_enabled_standard.bmp",
+      "kind": "template",
+      "width": 415,
+      "height": 95,
+      "sha256": "582fb6b3e1374b489d0c795fee170828042615217011e72dc5d444ef88888044",
+      "anchor": "initial_character_selection"
+    },
+    {
+      "id": "entry.joined.header",
+      "file": "vision/entry_joined_header.bmp",
+      "kind": "template",
+      "width": 197,
+      "height": 58,
+      "sha256": "5c8c7223fd35c796d5ec5f8b4ca7fa07a3d2fc8bc2ff84ad5fb18f0e5b961891",
+      "anchor": "character_joined"
+    },
+    {
+      "id": "entry.joined.header_standard",
+      "file": "vision/entry_joined_header_standard.bmp",
+      "kind": "template",
+      "width": 210,
+      "height": 55,
+      "sha256": "ad518141a29adec2e1407125549efb3d0a52be0a2daed1e693a57832ab8b7326",
+      "anchor": "character_joined"
+    },
+    {
+      "id": "entry.joined.close",
+      "file": "vision/entry_joined_close.bmp",
+      "kind": "template",
+      "width": 111,
+      "height": 55,
+      "sha256": "712026e5207fc06b997490b890c767f5c1c9dae8da937eca4f055855855f9f96",
+      "anchor": "character_joined"
+    },
+    {
+      "id": "entry.joined.close_standard",
+      "file": "vision/entry_joined_close_standard.bmp",
+      "kind": "template",
+      "width": 120,
+      "height": 60,
+      "sha256": "9f9297faa2f3c7d168687b6530f83376169e8fab4ad1baf5aa2cf1ddd1be2fa1",
+      "anchor": "character_joined"
+    },
+    {
+      "id": "entry.node.header",
+      "file": "vision/entry_node_header.bmp",
+      "kind": "template",
+      "width": 366,
+      "height": 68,
+      "sha256": "746be593544863314746419df510694759b048c88ee1ef041665e13dec50868b",
+      "anchor": "node_selection"
+    },
+    {
+      "id": "entry.node.characters",
+      "file": "vision/entry_node_characters.bmp",
+      "kind": "template",
+      "width": 67,
+      "height": 116,
+      "sha256": "1b1af2247143338132ccbc840fa6858a310634a941cbb7d05cfcd2a9d73bfb08",
+      "anchor": "node_selection"
+    },
+    {
+      "id": "entry.node.characters_standard",
+      "file": "vision/entry_node_characters_standard.bmp",
+      "kind": "template",
+      "width": 115,
+      "height": 126,
+      "sha256": "a60bdc9e7c94af92f419df8057ec903e0845d45896d9db129f66809652d96f3a",
+      "anchor": "node_selection"
+    },
+    {
+      "id": "entry.node.relics",
+      "file": "vision/entry_node_relics.bmp",
+      "kind": "template",
+      "width": 114,
+      "height": 103,
+      "sha256": "b113a8046273086e7e60339e22b0e43c0000f63587c63146ef029c15737425df",
+      "anchor": "node_selection"
+    },
+    {
+      "id": "entry.node.relics_standard",
+      "file": "vision/entry_node_relics_standard.bmp",
+      "kind": "template",
+      "width": 135,
+      "height": 126,
+      "sha256": "58fa24c77f5e62608f65000a67cfde5450858ed0b02373babfdcb66e5df2811b",
+      "anchor": "node_selection"
+    },
+    {
+      "id": "entry.node.retreat",
+      "file": "vision/entry_node_retreat.bmp",
+      "kind": "template",
+      "width": 230,
+      "height": 71,
+      "sha256": "61186c9f1bcb30cca627fb409d10e8aa9dcd79e9ff17ae977e35a105d7e10ba5",
+      "anchor": "node_selection"
+    },
+    {
+      "id": "entry.node.retreat_standard",
+      "file": "vision/entry_node_retreat_standard.bmp",
+      "kind": "template",
+      "width": 323,
+      "height": 95,
+      "sha256": "190a615a76c8b88a47fd201456ed6836183bb4beb34688dff1c217bd522aea11",
+      "anchor": "node_selection"
+    },
+    {
+      "id": "entry.node.return",
+      "file": "vision/entry_node_return.bmp",
+      "kind": "template",
+      "width": 225,
+      "height": 78,
+      "sha256": "3f07d3c657dc833d50dadc8ef0813e59cc12f7d0d5fe841cbe6f8ab2063fb306",
+      "anchor": "node_selection"
+    },
+    {
+      "id": "node.event.active",
+      "file": "vision/node_event_active.png",
+      "kind": "template",
+      "width": 280,
+      "height": 350,
+      "sha256": "f1565e6864618d53ac6c0d45509d394731022f87053d9b46a26cae41c519ab27",
+      "anchor": "node_map"
+    },
+    {
+      "id": "node.event.active.bottom",
+      "file": "vision/node_event_active_bottom.png",
+      "kind": "template",
+      "width": 280,
+      "height": 350,
+      "sha256": "0824af12ce7ad1c2cba33948ebc0a37d089f2e2afe5adf3ee38e1c310acb8861",
+      "anchor": "node_map"
+    },
+    {
+      "id": "node.event.inactive",
+      "file": "vision/node_event_inactive.png",
+      "kind": "template",
+      "width": 280,
+      "height": 350,
+      "sha256": "2b1c2f8da6b775b09dace7b58910607790b601578114379e2a54a0260b592209",
+      "anchor": "node_map"
+    },
+    {
+      "id": "node.event.inactive.bottom",
+      "file": "vision/node_event_inactive_bottom.png",
+      "kind": "template",
+      "width": 280,
+      "height": 350,
+      "sha256": "6eb1b6726c738b487681db419f51e853b126131f71f5eee940e99a7c58ad10f5",
+      "anchor": "node_map"
+    },
+    {
+      "id": "node.label.extreme",
+      "file": "vision/node_label/node_label_extreme.png",
+      "kind": "template",
+      "width": 176,
+      "height": 40,
+      "sha256": "df57733e8b2633ce369d94387a112c865f63caa3cd10e32fb7eb0020194dcee6",
+      "anchor": "node_map"
+    },
+    {
+      "id": "node.label.normal",
+      "file": "vision/node_label/node_label_normal.png",
+      "kind": "template",
+      "width": 176,
+      "height": 40,
+      "sha256": "c1151fdc99576b8291b1bce38fd75d62e0e2bdb09a814f210949a40760cdf769",
+      "anchor": "node_map"
+    },
+    {
+      "id": "node.ex_battle.inactive",
+      "file": "vision/node_ex_battle_inactive.png",
+      "kind": "template",
+      "width": 280,
+      "height": 350,
+      "sha256": "21998206ccaad69fb30be6f9230856396ae7214675727826c81a195497a27770",
+      "anchor": "node_map"
+    },
+    {
+      "id": "node.boss.yellow",
+      "file": "vision/node_boss_yellow.png",
+      "kind": "template",
+      "width": 650,
+      "height": 700,
+      "sha256": "958552cb5c310a817a8ccde3b1ce4f166d8c7b3ca45300c24009515f8bd459fe",
+      "anchor": "node_map_special"
+    },
+    {
+      "id": "node.boss.dragon",
+      "file": "vision/node_boss_dragon.png",
+      "kind": "template",
+      "width": 650,
+      "height": 700,
+      "sha256": "4843c005ba6e412c97e715280ed67adf129097c1f8b1be1c2d9353ed70dc8f19",
+      "anchor": "node_map_special"
+    },
+    {
+      "id": "node.boss.platform",
+      "file": "vision/node_boss_platform.png",
+      "kind": "template",
+      "width": 500,
+      "height": 350,
+      "sha256": "0ef85a044d465f113ee491eef6a9d57b2a6160908ea5215d216c5e6be312a60e",
+      "anchor": "node_map_special"
+    },
+    {
+      "id": "node.clear",
+      "file": "vision/node_clear.png",
+      "kind": "template",
+      "width": 500,
+      "height": 500,
+      "sha256": "22c06807f180a21b8d4af541c98ec3d5e62ad570a89743bda4be2880b2d087eb",
+      "anchor": "node_map_special"
+    },
+    {
+      "id": "node.link.active",
+      "file": "vision/node_link_active.png",
+      "kind": "template",
+      "width": 280,
+      "height": 350,
+      "sha256": "e7a26e10c8f7e377a9efd0b0159f009387341ae93cd48bff717bd2d3b11e5453",
+      "anchor": "node_map"
+    },
+    {
+      "id": "node.link.active.map",
+      "file": "vision/node_link_map.png",
+      "kind": "template",
+      "width": 280,
+      "height": 350,
+      "sha256": "f8e145f8494ca044e3f0105d4f1178c420735410c71996e2f4fd774d6f36535e",
+      "anchor": "node_map"
+    },
+    {
+      "id": "node.link.inactive",
+      "file": "vision/node_link_inactive.png",
+      "kind": "template",
+      "width": 280,
+      "height": 350,
+      "sha256": "745936100157b5e9d81c33645237aee75c6d1d6ca2d5d4fe9d7329e258b57d49",
+      "anchor": "node_map"
+    },
+    {
+      "id": "node.normal_battle.active",
+      "file": "vision/node_normal_battle_active.png",
+      "kind": "template",
+      "width": 280,
+      "height": 350,
+      "sha256": "1635c4b3cd35408890c0c7ca07d66c95fcafd2a34a4d5310520e5b68d840e502",
+      "anchor": "node_map"
+    },
+    {
+      "id": "node.normal_battle.active.bottom",
+      "file": "vision/node_normal_battle_active_bottom.png",
+      "kind": "template",
+      "width": 280,
+      "height": 350,
+      "sha256": "83685eb465a55426a12e7518a80a6671466d07d8d5a52a14040de22a390b540d",
+      "anchor": "node_map"
+    },
+    {
+      "id": "node.normal_battle.inactive",
+      "file": "vision/node_normal_battle_inactive.png",
+      "kind": "template",
+      "width": 280,
+      "height": 350,
+      "sha256": "6fae06f9e23a731a383124e8a56ba06988ea5cf3e445388761ee09133a08545a",
+      "anchor": "node_map"
+    },
+    {
+      "id": "node.normal_battle.inactive.bottom",
+      "file": "vision/node_normal_battle_inactive_bottom.png",
+      "kind": "template",
+      "width": 280,
+      "height": 350,
+      "sha256": "f6323d08d6b8be597bbdf2b71132a11a977985e4a25bb2248012c5eaad6f4755",
+      "anchor": "node_map"
+    },
+    {
+      "id": "node.normal_battle.inactive.video",
+      "file": "vision/node_normal_battle_inactive_video.png",
+      "kind": "template",
+      "width": 300,
+      "height": 350,
+      "sha256": "f74ea7068ea874efdfd74fabb7dbab8e73e648a9b668f6949aa62c4e579fdbd9",
+      "anchor": "node_map"
+    },
+    {
+      "id": "node.relic.active",
+      "file": "vision/node_relic_active.png",
+      "kind": "template",
+      "width": 280,
+      "height": 350,
+      "sha256": "dd4fa951b84b0381d3cf5db5dc39e27dd6e44200a1f47eb746bd4c8b21b30e41",
+      "anchor": "node_map"
+    },
+    {
+      "id": "node.relic.inactive",
+      "file": "vision/node_relic_inactive.png",
+      "kind": "template",
+      "width": 280,
+      "height": 350,
+      "sha256": "e41557e330a96f93a043e04429dba5e3944448ff5bb8f47e2a680f3731c032d2",
+      "anchor": "node_map"
+    },
+    {
+      "id": "node.relic.map",
+      "file": "vision/node_relic_map.png",
+      "kind": "template",
+      "width": 280,
+      "height": 350,
+      "sha256": "dd4fa951b84b0381d3cf5db5dc39e27dd6e44200a1f47eb746bd4c8b21b30e41",
+      "anchor": "node_map"
+    },
+    {
+      "id": "node.shop.active",
+      "file": "vision/node_shop_active.png",
+      "kind": "template",
+      "width": 280,
+      "height": 350,
+      "sha256": "58cc3ae5b86b643dbaa5bd1cf70651bc5b70a8e296a12032e05aea0a43e96c7b",
+      "anchor": "node_map"
+    },
+    {
+      "id": "entry.selection.role_reward.title",
+      "file": "vision/initial_role_reward/initial_role_reward_title.png",
+      "kind": "template",
+      "width": 580,
+      "height": 120,
+      "sha256": "09dbc68a7075f584dc3e0c704c371309bdffd1feb4c393eb1d1a87204187d121",
+      "anchor": "initial_character_selection"
+    },
+    {
+      "id": "entry.selection.role_reward.instruction",
+      "file": "vision/initial_role_reward/initial_role_reward_instruction.png",
+      "kind": "template",
+      "width": 570,
+      "height": 75,
+      "sha256": "9c8efa104e90a643dd1e79aeeee2f3df6ebf44c0f7b1eacc3d03435d4780b71f",
+      "anchor": "initial_character_selection"
+    },
+    {
+      "id": "entry.selection.role_reward.select_button",
+      "file": "vision/initial_role_reward/initial_role_reward_select_button.png",
+      "kind": "template",
+      "width": 290,
+      "height": 155,
+      "sha256": "465cf2123673ea217fc9cf1c6247f4f2d386bc1bc96ddbd59b8ce654179f612c",
+      "anchor": "initial_character_selection"
+    },
+    {
+      "id": "entry.item_reward.title",
+      "file": "vision/item_reward/item_reward_title.png",
+      "kind": "template",
+      "width": 400,
+      "height": 75,
+      "sha256": "83d3fe6d9040778f5317e5fe62e930e2acbda94e8b6d125d857999a74c356497",
+      "anchor": "item_reward"
+    },
+    {
+      "id": "entry.item_reward.instruction",
+      "file": "vision/item_reward/item_reward_instruction.png",
+      "kind": "template",
+      "width": 360,
+      "height": 70,
+      "sha256": "15da61f504cc90007d840fa442dcdd443e2b849c783069b0258e55589a340c3e",
+      "anchor": "item_reward"
+    },
+    {
+      "id": "entry.item_reward.close",
+      "file": "vision/item_reward/item_reward_close.png",
+      "kind": "template",
+      "width": 430,
+      "height": 140,
+      "sha256": "14f6c92863bc6690d7cc90ec2298151399aa351febed2fe930aa25b8b80efdb0",
+      "anchor": "item_reward"
+    },
+    {
+      "id": "entry.relic_effect_result.title",
+      "file": "vision/item_reward/relic_effect_result_title.png",
+      "kind": "template",
+      "width": 300,
+      "height": 62,
+      "sha256": "24c0d4fcb905d79779eb399a2bb89a5bcba5f71e320ea0427a9768681d4a01c5",
+      "anchor": "item_reward"
+    },
+    {
+      "id": "entry.relic_effect_result.close",
+      "file": "vision/item_reward/relic_effect_result_close.png",
+      "kind": "template",
+      "width": 415,
+      "height": 102,
+      "sha256": "87935aac6e27606e955e13d8e90426d676a676af9b1819dd44a8d2f2aff0af17",
+      "anchor": "item_reward"
+    },
+    {
+      "id": "entry.shop.title",
+      "file": "vision/shop/shop_title.png",
+      "kind": "template",
+      "width": 220,
+      "height": 75,
+      "sha256": "61940716f3de0352371577c9abf07bed666a1bf42bb9ed3d6341104d03fdbaaa",
+      "anchor": "shop"
+    },
+    {
+      "id": "entry.shop.instruction",
+      "file": "vision/shop/shop_instruction.png",
+      "kind": "template",
+      "width": 520,
+      "height": 75,
+      "sha256": "7aff79c593c27f904e0280300312c16fe4126a67bcb9bff4b47bb8ce1ddd6073",
+      "anchor": "shop"
+    },
+    {
+      "id": "entry.shop.close",
+      "file": "vision/shop/shop_close_button.png",
+      "kind": "template",
+      "width": 430,
+      "height": 115,
+      "sha256": "35a286a5f864b1cbffcd7b2dd907daa874fd18c0163c258d3cf122afe5138dce",
+      "anchor": "shop"
+    },
+    {
+      "id": "entry.shop.buy_button",
+      "file": "vision/shop/shop_buy_button.png",
+      "kind": "template",
+      "width": 290,
+      "height": 90,
+      "sha256": "16f30799c0cfc4a284f7232f6317d8b62db9d3d5299e5f2886daafcf1b5f23f0",
+      "anchor": "shop"
+    },
+    {
+      "id": "entry.shop.refresh_button",
+      "file": "vision/shop/shop_refresh_button.png",
+      "kind": "template",
+      "width": 350,
+      "height": 85,
+      "sha256": "ee7ddecd014eb33e6b201b64780f324f0bc2f9a2339e20d5d14ef8e84e628a07",
+      "anchor": "shop"
+    },
+    {
+      "id": "entry.shop.purchase_confirmation.title",
+      "file": "vision/shop/shop_purchase_confirmation_title.png",
+      "kind": "template",
+      "width": 420,
+      "height": 75,
+      "sha256": "0d156abf5bee31ccf7409027ae38e7fb51ac5dc2e9b515bd0de3518d2b47285d",
+      "anchor": "shop_purchase_confirmation"
+    },
+    {
+      "id": "entry.shop.purchase_complete.title",
+      "file": "vision/shop/shop_purchase_complete_title.png",
+      "kind": "template",
+      "width": 420,
+      "height": 75,
+      "sha256": "fbb2fa402906d7fcffc724fe283bfb81bb0b1b26b22cbca9cfad00a6b741caec",
+      "anchor": "shop_purchase_complete"
+    },
+    {
+      "id": "entry.shop.exit_confirmation.title",
+      "file": "vision/shop/shop_exit_confirmation_title.png",
+      "kind": "template",
+      "width": 420,
+      "height": 75,
+      "sha256": "ee5f14abebb110807489327a9f69dd9d723c7129c6d3c49fc55729537b3dd750",
+      "anchor": "shop_exit_confirmation"
+    },
+    {
+      "id": "character_joined.1209.name",
+      "file": "vision/character_joined/characters/character_1209_name.png",
+      "kind": "template",
+      "width": 350,
+      "height": 90,
+      "sha256": "e9a9fe084c3cc69cbebd743cb843221e765689452db607bca3061ae35e8a5d5f",
+      "anchor": "character_joined"
+    },
+    {
+      "id": "character_joined.1257.name",
+      "file": "vision/character_joined/characters/character_1257_name.png",
+      "kind": "template",
+      "width": 430,
+      "height": 90,
+      "sha256": "7b9d573e5d3bef641f3e431409fa6cfa4a5eb34e865d37572b78e60632911db8",
+      "anchor": "character_joined"
+    },
+    {
+      "id": "character_joined.1139.name",
+      "file": "vision/character_joined/characters/character_1139_name.png",
+      "kind": "template",
+      "width": 370,
+      "height": 90,
+      "sha256": "eb083c39e58ae966a133af71e5dcc93cbe4c35fe83750a9e6a0a1f366d27952a",
+      "anchor": "character_joined"
+    },
+    {
+      "id": "entry.node.header_standard",
+      "file": "vision/entry_node_header_standard.bmp",
+      "kind": "template",
+      "width": 295,
+      "height": 70,
+      "sha256": "01ffb0b0fe7a5682fd05b36cc61c6154c5b798fd1081aed99084c32658f845ec",
+      "anchor": "node_selection"
+    },
+    {
+      "id": "entry.node.return_standard",
+      "file": "vision/entry_node_return_standard.bmp",
+      "kind": "template",
+      "width": 320,
+      "height": 95,
+      "sha256": "eb9514a846bb92113f03a2b79b015e4754a417413ea5ff14e7f01d491c5a213b",
+      "anchor": "node_selection"
+    },
+    {
+      "id": "session.error.title",
+      "file": "vision/session_error_title.bmp",
+      "kind": "template",
+      "width": 200,
+      "height": 44,
+      "sha256": "48e738b81f9758c2dc4a919b52349b7e57886985a0ba2704b6327ef888895107",
+      "anchor": "session_error"
+    },
+    {
+      "id": "session.return.title",
+      "file": "vision/session_return_title.bmp",
+      "kind": "template",
+      "width": 410,
+      "height": 94,
+      "sha256": "93e9ac06e68ad8da4636b7bb20981d8e84b015c5aa60c222c27a36193ea66844",
+      "anchor": "session_error"
+    },
+    {
+      "id": "session.date_change.title",
+      "file": "vision/session_date_change_title.png",
+      "kind": "template",
+      "width": 340,
+      "height": 70,
+      "sha256": "470c910a00cb4b85c5f824d7db4f7ad97b02cb9ca4cb1ac4b63cbc80483f1ff5",
+      "anchor": "session_date_change"
+    },
+    {
+      "id": "session.date_change.confirm",
+      "file": "vision/session_date_change_confirm.png",
+      "kind": "template",
+      "width": 415,
+      "height": 102,
+      "sha256": "20cd7ce43ebb99a9044ae3e67e995ed2b83e59c2d0cacd5dea3aab7d19d8b7ba",
+      "anchor": "session_date_change"
+    },
+    {
+      "id": "entry.link_choice.title",
+      "file": "vision/link_choice/link_choice_title.png",
+      "kind": "template",
+      "width": 650,
+      "height": 110,
+      "sha256": "ea65d2d6aa2e298875f3f46ca4cffbf8f8974748517af221790176dbdc3c77fa",
+      "anchor": "link_choice"
+    },
+    {
+      "id": "entry.link_choice.instruction",
+      "file": "vision/link_choice/link_choice_instruction.png",
+      "kind": "template",
+      "width": 620,
+      "height": 90,
+      "sha256": "d035108b91b49fef4d5b66d16f67f0433a61e546622f7b2f1c89f2fbb140d3ec",
+      "anchor": "link_choice"
+    },
+    {
+      "id": "entry.link_choice.remaining",
+      "file": "vision/link_choice/link_choice_remaining.png",
+      "kind": "template",
+      "width": 230,
+      "height": 70,
+      "sha256": "97f789954c678f0a2d5ec8ce8d0a916a67d78652dd7e872d64c0ae95d70ace57",
+      "anchor": "link_choice"
+    },
+    {
+      "id": "entry.link_choice.card_signature",
+      "file": "vision/link_choice/link_choice_card_signature.png",
+      "kind": "template",
+      "width": 160,
+      "height": 190,
+      "sha256": "10078bc1f94aabaa4e131c7270e1652178488bd2015b14dd8c32b1dae418f9a0",
+      "anchor": "link_choice"
+    },
+    {
+      "id": "entry.relic_choice.instruction",
+      "file": "vision/relic_choice/relic_choice_instruction.png",
+      "kind": "template",
+      "width": 620,
+      "height": 90,
+      "sha256": "38e8e7de024fe71a942a0eb8601c03561025a319079897bcee51fbf2b356eee6",
+      "anchor": "relic_choice"
+    },
+    {
+      "id": "link_choice.element.fire",
+      "file": "vision/link_choice/element_fire.png",
+      "kind": "template",
+      "width": 90,
+      "height": 90,
+      "sha256": "c2b0538d2e296d063aa87323138dd04e3f5ce5a6af70b386ef471a52c7fa7bb5",
+      "anchor": "link_choice"
+    },
+    {
+      "id": "link_choice.element.dark",
+      "file": "vision/link_choice/element_dark.png",
+      "kind": "template",
+      "width": 90,
+      "height": 90,
+      "sha256": "3e95c6c1afa520dd1ad0d9de57df0fc15fee686dbf15020bf58dbfb5fe8ceef8",
+      "anchor": "link_choice"
+    },
+    {
+      "id": "link_choice.element.light",
+      "file": "vision/link_choice/element_light.png",
+      "kind": "template",
+      "width": 90,
+      "height": 90,
+      "sha256": "04c5b76e8653d56771c7aa1f1db7820cba2109f89e99ff517b53192e38236d5e",
+      "anchor": "link_choice"
+    },
+    {
+      "id": "link_choice.element.wind",
+      "file": "vision/link_choice/element_wind.png",
+      "kind": "template",
+      "width": 90,
+      "height": 90,
+      "sha256": "1513a421e4b86a5861efca059535eeb262d125e6ae856308e97dd163c3da68d9",
+      "anchor": "link_choice"
+    },
+    {
+      "id": "link_choice.element.water",
+      "file": "vision/link_choice/element_water.png",
+      "kind": "template",
+      "width": 90,
+      "height": 90,
+      "sha256": "bc15ca8baf178509fe3f18553288a6793535c43e2cf7de798613a64b034f2515",
+      "anchor": "link_choice"
+    },
+    {
+      "id": "battle.in_progress.menu_button",
+      "file": "vision/battle_in_progress/battle_menu_button.png",
+      "kind": "template",
+      "width": 192,
+      "height": 50,
+      "sha256": "35927672def337117a26ebf9086a16b4d35353fb78035f37982f180705f13cc2",
+      "anchor": "battle_in_progress"
+    },
+    {
+      "id": "battle.in_progress.auto_button",
+      "file": "vision/battle_in_progress/battle_auto_button.png",
+      "kind": "template",
+      "width": 106,
+      "height": 108,
+      "sha256": "c91b5c54a891935757faf4816f8f172a2b0b1d220c0c970414a3452c453792a9",
+      "anchor": "battle_in_progress"
+    },
+    {
+      "id": "battle.result.reward_banner",
+      "file": "vision/battle_result/battle_result_reward_banner.png",
+      "kind": "template",
+      "width": 540,
+      "height": 82,
+      "sha256": "db1d2a45356e098f1c729b3b41345339ace34ab4a6b0939c6068fb24ba2151ed",
+      "anchor": "battle_result"
+    },
+    {
+      "id": "battle.result.next_button",
+      "file": "vision/battle_result/battle_result_next_button.png",
+      "kind": "template",
+      "width": 414,
+      "height": 92,
+      "sha256": "8930314a7dc348069384d98b98a6407ed1729e498808cb41ca6f86d43c32f013",
+      "anchor": "battle_result"
+    },
+    {
+      "id": "run.result.logo",
+      "file": "vision/run_result/run_result_logo.png",
+      "kind": "template",
+      "width": 380,
+      "height": 104,
+      "sha256": "454acef36bd8ccf80f33eb1f49ce5151932c4dc31d5dd7fb11a4873d15bf7518",
+      "anchor": "run_result"
+    },
+    {
+      "id": "run.result.close_button",
+      "file": "vision/run_result/run_result_close_button.png",
+      "kind": "template",
+      "width": 416,
+      "height": 92,
+      "sha256": "d861fac920c55c03aa74ec12ffa4519e2e8060090efe9576aa32ec14d95a5719",
+      "anchor": "run_result"
+    },
+    {
+      "id": "entry.shop.exit_confirm_button",
+      "file": "vision/shop/shop_exit_confirm_button.png",
+      "kind": "template",
+      "width": 400,
+      "height": 80,
+      "sha256": "ec1cf07d1f3b03c76308fd9eee44a2fc661a5f6a11b0d365f9f42289c83941c9",
+      "anchor": "shop"
+    },
+    {
+      "id": "entry.battle_team.special_equipment_button",
+      "file": "vision/special_equipment/special_equipment_battle_team_button.png",
+      "kind": "template",
+      "width": 97,
+      "height": 97,
+      "sha256": "ee77c8ee675d1c58431a88aad5a2e0e26524a36882877d8a7653f72ad913792f",
+      "anchor": "battle_team_selection"
+    },
+    {
+      "id": "entry.special_equipment.dialog_anchor",
+      "file": "vision/special_equipment/special_equipment_dialog_anchor.png",
+      "kind": "template",
+      "width": 50,
+      "height": 58,
+      "sha256": "fe351bec84a5dd8dab57cbad1551012b2e273f706d27e4e5e5ce35fadde84aed",
+      "anchor": "special_equipment"
+    },
+    {
+      "id": "entry.special_equipment.dialog_title",
+      "file": "vision/special_equipment/special_equipment_dialog_title.png",
+      "kind": "template",
+      "width": 264,
+      "height": 54,
+      "sha256": "16cb2c135bfe2ad73f4795a4de5f47694b58a65d5fa011654cbebc4cf49ef5a0",
+      "anchor": "special_equipment"
+    },
+    {
+      "id": "entry.special_equipment.auto_button",
+      "file": "vision/special_equipment/special_equipment_auto_button.png",
+      "kind": "template",
+      "width": 387,
+      "height": 71,
+      "sha256": "47ff3848c0c22625da2425334977c27f5a77536d11cd39192cb3c38f0ad92e6d",
+      "anchor": "special_equipment"
+    },
+    {
+      "id": "entry.special_equipment.equip_confirm_enabled",
+      "file": "vision/special_equipment/special_equipment_equip_confirm_enabled.png",
+      "kind": "template",
+      "width": 396,
+      "height": 81,
+      "sha256": "57b91ad672fa2a9ece00d4740d69f1b1beb4912d7a2cebf8b2dcd1a4219ba573",
+      "anchor": "special_equipment"
+    },
+    {
+      "id": "entry.special_equipment.equip_confirm_disabled",
+      "file": "vision/special_equipment/special_equipment_equip_confirm_disabled.png",
+      "kind": "template",
+      "width": 396,
+      "height": 81,
+      "sha256": "9a40844ab17f31b310610f483f6c834fc0320f20f96a66295674b61e33e284c6",
+      "anchor": "special_equipment"
+    },
+    {
+      "id": "entry.special_equipment.auto_dialog_anchor",
+      "file": "vision/special_equipment/special_equipment_auto_dialog_anchor.png",
+      "kind": "template",
+      "width": 400,
+      "height": 58,
+      "sha256": "61fbb794b55085437ed4f3e6811b74aef17af887de22ca25fc4e25a4315418bc",
+      "anchor": "special_equipment"
+    },
+    {
+      "id": "entry.special_equipment.auto_dialog_confirm_button",
+      "file": "vision/special_equipment/special_equipment_auto_dialog_confirm_button.png",
+      "kind": "template",
+      "width": 396,
+      "height": 91,
+      "sha256": "336041a77130388cf0d745512f026f0311fd88d4a84a31bb986fe7dee57911a4",
+      "anchor": "special_equipment"
+    },
+    {
+      "id": "entry.tw_guild.guide",
+      "file": "vision/tw_entry/tw_guild_guide.png",
+      "kind": "template",
+      "width": 420,
+      "height": 54,
+      "sha256": "a153d9213f0900578376b335c04dcf1489a026309b90c007856be8932cd88943",
+      "anchor": "guild_select"
+    },
+    {
+      "id": "entry.tw_guild.difficulty_switch",
+      "file": "vision/tw_entry/tw_guild_difficulty_switch.png",
+      "kind": "template",
+      "width": 134,
+      "height": 38,
+      "sha256": "58363a85b870b6379abbcec57112fae14f17bf092fbcadbd8662724a2ae4bf75",
+      "anchor": "guild_select"
+    },
+    {
+      "id": "entry.tw_guild.difficulty_six",
+      "file": "vision/tw_entry/tw_guild_difficulty_six.png",
+      "kind": "template",
+      "width": 28,
+      "height": 36,
+      "sha256": "d7c72c7ccb0ab9ae7ab9878d1b9b49acdabd9b7b8fc51b3a12acf198d5079ed3",
+      "anchor": "guild_select"
+    },
+    {
+      "id": "entry.tw_guild.gourmet_name",
+      "file": "vision/tw_entry/tw_guild_gourmet_name.png",
+      "kind": "template",
+      "width": 188,
+      "height": 54,
+      "sha256": "52d8b66419f6dcd1403f5ba7f55611dcd84b1d43b73bd20172f13d56c2838326",
+      "anchor": "guild_select"
+    },
+    {
+      "id": "entry.tw_guild.select_button",
+      "file": "vision/tw_entry/tw_guild_select_button.png",
+      "kind": "template",
+      "width": 274,
+      "height": 142,
+      "sha256": "6aa12fec10f2484f85d78d8f8809ad0b2aed854546a09b62161905349a78ef59",
+      "anchor": "guild_select"
+    },
+    {
+      "id": "entry.tw_difficulty.title",
+      "file": "vision/tw_entry/tw_difficulty_title.png",
+      "kind": "template",
+      "width": 244,
+      "height": 54,
+      "sha256": "3fe10c69ba9c269ef96abe42eb616538540e33fe28be7738861e492e78ecb198",
+      "anchor": "difficulty_select"
+    },
+    {
+      "id": "entry.tw_difficulty.cancel",
+      "file": "vision/tw_entry/tw_difficulty_cancel.png",
+      "kind": "template",
+      "width": 398,
+      "height": 96,
+      "sha256": "10f9dad7a364a5568d3b357f576939679be075a67ab3d81f3db2da17c6919667",
+      "anchor": "difficulty_select"
+    },
+    {
+      "id": "entry.tw_depart.title",
+      "file": "vision/tw_entry/tw_depart_title.png",
+      "kind": "template",
+      "width": 262,
+      "height": 54,
+      "sha256": "6135218b721eadd9dea3511ade626892b6740d9ce8724abe26b2bf65e6abaa39",
+      "anchor": "depart_confirm"
+    },
+    {
+      "id": "entry.tw_depart.cancel",
+      "file": "vision/tw_entry/tw_depart_cancel.png",
+      "kind": "template",
+      "width": 408,
+      "height": 96,
+      "sha256": "b893f91a37c147ddc435a2f4d6aef1d4121936f040afa07dc86b01ecf3abb139",
+      "anchor": "depart_confirm"
+    },
+    {
+      "id": "entry.tw_depart.difficulty_six",
+      "file": "vision/tw_entry/tw_depart_difficulty_six.png",
+      "kind": "template",
+      "width": 25,
+      "height": 28,
+      "sha256": "461ff93a80993b294a0fa7735d8d653422a50f589286a463632754d1e34b822d",
+      "anchor": "depart_confirm"
+    },
+    {
+      "id": "entry.tw_depart.go",
+      "file": "vision/tw_entry/tw_depart_go.png",
+      "kind": "template",
+      "width": 422,
+      "height": 98,
+      "sha256": "f89148489383acb9a181dfbdcaa5415f14be71068c26346608cb8dfe0bc71410",
+      "anchor": "depart_confirm"
+    },
+    {
+      "id": "entry.tw_depart_reward.title",
+      "file": "vision/tw_entry/tw_depart_reward_title.png",
+      "kind": "template",
+      "width": 176,
+      "height": 44,
+      "sha256": "de1a9b003372926e591d63c4fdc87405879444752ba8af00e73710278c07a6d6",
+      "anchor": "depart_reward"
+    },
+    {
+      "id": "entry.tw_guild.difficulty_nine",
+      "file": "vision/tw_entry/tw_guild_difficulty_nine.png",
+      "kind": "template",
+      "width": 28,
+      "height": 36,
+      "sha256": "6092574ef2a87b248cdf9794459e7581765d5354e64682e72c43209efc12feac",
+      "anchor": "guild_select"
+    },
+    {
+      "id": "entry.tw_depart.difficulty_nine",
+      "file": "vision/tw_entry/tw_depart_difficulty_nine.png",
+      "kind": "template",
+      "width": 25,
+      "height": 28,
+      "sha256": "3f7809342d7ebb1bee88fd4cec397a14e25800ace9771c5d0a56cb8e44a0ea3a",
+      "anchor": "depart_confirm"
+    },
+    {
+      "id": "entry.tw_guild.difficulty_seven",
+      "file": "vision/tw_entry/tw_guild_difficulty_seven.png",
+      "kind": "template",
+      "width": 28,
+      "height": 36,
+      "sha256": "79fb34a17160af4293415986ff7549e91c0de40b11059b04a5302890b3de7d29",
+      "anchor": "guild_select"
+    },
+    {
+      "id": "entry.tw_depart.difficulty_seven",
+      "file": "vision/tw_entry/tw_depart_difficulty_seven.png",
+      "kind": "template",
+      "width": 25,
+      "height": 28,
+      "sha256": "f6eb3d7149b872bd9b27f793973b6f149fd1570f21de65a4ab57d814a79cb2a1",
+      "anchor": "depart_confirm"
+    },
+    {
+      "id": "entry.tw_guild.dawnstar_name",
+      "file": "vision/tw_entry/tw_guild_dawnstar_name.png",
+      "kind": "template",
+      "width": 134,
+      "height": 109,
+      "sha256": "679f00010283f5e525da015eb53535cfe67377be49ba48bf4d184b9c327a7394",
+      "anchor": "guild_select"
+    },
+    {
+      "id": "entry.tw_guild.select_button_dawnstar",
+      "file": "vision/tw_entry/tw_guild_select_button_dawnstar.png",
+      "kind": "template",
+      "width": 274,
+      "height": 142,
+      "sha256": "998ac62544cccc93a8ea94871116f38a9effd41de8e8e77b8d9803f5009c9dd0",
+      "anchor": "guild_select"
+    }
+  ]
+}

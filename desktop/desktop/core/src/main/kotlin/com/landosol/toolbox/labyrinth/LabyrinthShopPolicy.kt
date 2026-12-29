@@ -1,0 +1,1056 @@
+package com.landosol.toolbox.labyrinth
+
+import com.landosol.toolbox.labyrinth.concurrent.LabyrinthFourThreadRuntime
+import com.landosol.toolbox.core.logging.AppLogger
+import com.landosol.toolbox.labyrinth.kernel.planning.SHOP_PLANNING_TIMEOUT_MS
+import com.landosol.toolbox.labyrinth.kernel.planning.SHOP_MODEL_ESTIMATE_LIMIT
+import com.landosol.toolbox.labyrinth.kernel.planning.PlanningBudget
+import com.landosol.toolbox.labyrinth.kernel.planning.ScoreSettings
+import com.landosol.toolbox.labyrinth.kernel.planning.ShopPlanningPolicy
+import com.landosol.toolbox.labyrinth.kernel.planning.ShopPolicyPreset
+import com.landosol.toolbox.labyrinth.kernel.planning.LabyrinthRunPlanningContext
+import com.landosol.toolbox.labyrinth.kernel.planning.RelicMarkAward
+import com.landosol.toolbox.labyrinth.kernel.planning.ShopDiscountModel
+import com.landosol.toolbox.labyrinth.kernel.planning.ShopFirstAction
+import com.landosol.toolbox.labyrinth.kernel.planning.ShopItem
+import com.landosol.toolbox.labyrinth.kernel.planning.ShopItemKind
+import com.landosol.toolbox.labyrinth.kernel.planning.ShopRefreshQuote
+import com.landosol.toolbox.labyrinth.kernel.planning.ShopShelfModel
+import com.landosol.toolbox.labyrinth.kernel.planning.ShopStockVersion
+import com.landosol.toolbox.labyrinth.kernel.planning.bannedEconomicOffer
+import com.landosol.toolbox.labyrinth.kernel.planning.planEconomicShop
+import com.landosol.toolbox.labyrinth.kernel.planning.planShopVisit
+import com.landosol.toolbox.labyrinth.vision.LabyrinthShopItemText
+import com.landosol.toolbox.labyrinth.vision.LabyrinthShopItemMatch
+import com.landosol.toolbox.labyrinth.vision.LabyrinthShopItemKind
+import com.landosol.toolbox.labyrinth.vision.LabyrinthShopCategoryState
+import com.landosol.toolbox.labyrinth.vision.LabyrinthShopItemStatus
+import com.landosol.toolbox.labyrinth.vision.stockIdentity
+import java.util.concurrent.CancellationException
+
+enum class LabyrinthShopWaitKind { COINS, ITEMS, SCAN, PLANNING, OTHER }
+
+internal fun LabyrinthShopItemMatch.isPrincessFestivalImprint(): Boolean =
+    kind == LabyrinthShopItemKind.ROLE_IMPRINT &&
+        (roleImprintLabel?.contains("公主庆典") == true || titleText?.contains("公主庆典") == true)
+
+internal fun LabyrinthShopItemMatch.isRandomRoleImprint(): Boolean =
+    kind == LabyrinthShopItemKind.ROLE_IMPRINT && !roleImprintLabel.isNullOrBlank() &&
+        !choiceRoleImprint && !LabyrinthShopItemText.isChoiceRoleImprint(roleImprintLabel) &&
+        (titleText.isNullOrBlank() || LabyrinthShopItemText.hasRandomImprintForm(titleText))
+
+internal fun LabyrinthShopItemMatch.shopBasePrice(): Int? = when (kind) {
+    LabyrinthShopItemKind.ROLE_IMPRINT, LabyrinthShopItemKind.RELIC ->
+        LabyrinthAlphaRupeeLedger.estimatedShopItemPrice(relicMatch?.rarity,
+            kind == LabyrinthShopItemKind.ROLE_IMPRINT, choiceRoleImprint, false, false,
+            isPrincessFestivalImprint(), relicMatch?.relicId?.toIntOrNull())
+    LabyrinthShopItemKind.UNKNOWN -> null
+}
+
+internal fun LabyrinthShopItemMatch.shopPrice(discount: ShopDiscountModel): Int? =
+    observedPrice ?: shopBasePrice()?.let(discount::price)
+
+internal fun LabyrinthShopItemMatch.isIdentifiedOffer(): Boolean =
+    purchasable && categoryState == LabyrinthShopCategoryState.READY && !imprintLabelPending &&
+        when (kind) {
+            LabyrinthShopItemKind.RELIC -> relicMatch?.relicId?.toIntOrNull() != null && shopBasePrice() != null
+            LabyrinthShopItemKind.ROLE_IMPRINT -> !roleImprintLabel.isNullOrBlank()
+            LabyrinthShopItemKind.UNKNOWN -> false
+        }
+
+internal fun LabyrinthShopItemMatch.skippedAfterReading(): Boolean =
+    status == LabyrinthShopItemStatus.UNCONFIRMED ||
+        purchasable && !imprintLabelPending && (categoryState == LabyrinthShopCategoryState.EXHAUSTED ||
+        categoryState == LabyrinthShopCategoryState.READY && (
+            kind == LabyrinthShopItemKind.ROLE_IMPRINT && roleImprintLabel.isNullOrBlank() ||
+            kind == LabyrinthShopItemKind.RELIC && relicMatch?.recognized == true && shopBasePrice() == null))
+
+internal fun LabyrinthShopItemMatch.blocksWholeShelf(coins: Int?): Boolean = when {
+    status == LabyrinthShopItemStatus.UNKNOWN -> true
+    status == LabyrinthShopItemStatus.DISABLED || status == LabyrinthShopItemStatus.UNCONFIRMED -> false
+    categoryState == LabyrinthShopCategoryState.READING || imprintLabelPending -> true
+    skippedAfterReading() -> false
+    coins != null && observedPrice?.let { it > coins } == true -> false
+    else -> !isIdentifiedOffer()
+}
+
+sealed interface LabyrinthShopDecision {
+    val planningSource: String? get() = null
+
+    data class BuyRelic(
+        val item: LabyrinthShopItemMatch,
+        val relicDecision: LabyrinthRelicChoiceDecision,
+        override val planningSource: String? = null,
+    ) : LabyrinthShopDecision
+
+    data class BuyRoleImprint(
+        val item: LabyrinthShopItemMatch,
+        val label: String,
+        val reason: String,
+        override val planningSource: String? = null,
+        val choicePool: Set<String> = emptySet(),
+        val preferredCharacterId: String? = null,
+        val princessFestival: Boolean = item.isPrincessFestivalImprint(),
+    ) : LabyrinthShopDecision {
+        /** 选择印记 opens a full-roster picker after purchase; 随机印记 grants a role outright. */
+        val opensRolePicker: Boolean get() = item.choiceRoleImprint
+    }
+
+    data class Refresh(val reason: String, override val planningSource: String? = null,
+                       val quote: ShopRefreshQuote? = null) : LabyrinthShopDecision
+    data class Close(
+        val reason: String,
+        val immediate: Boolean = false,
+        override val planningSource: String? = null,
+    ) : LabyrinthShopDecision
+    data class Wait(val reason: String, val kind: LabyrinthShopWaitKind = LabyrinthShopWaitKind.OTHER) : LabyrinthShopDecision
+}
+
+/**
+ * Shop policy for route execution.
+ *
+ * Areas 3–5 use the remaining route and the complete stock when Path B is enabled.
+ * The legacy path keeps its viewport-local priorities and saving thresholds.
+ */
+class LabyrinthShopPolicy(
+    private val relicChoicePolicy: LabyrinthRelicChoicePolicy = LabyrinthRelicChoicePolicy(),
+    finalArea: Int = 5,
+    private val noPurchaseAreas: Set<Int> = setOf(4),
+    private val relicsPerStockCycle: Int = 3,
+    private val ambiguousRelicLikeConfidence: Double = 0.45,
+    private val buyRelics: Boolean = true,
+    refreshEnabled: Boolean = true,
+    /**
+     * Per-area relic rarity gates. A recognized relic whose rarity is listed for the current
+     * area is never bought: the row keeps evaluating as if that good did not exist, so the run
+     * falls through to the imprint fallback / close decisions instead of spending on it.
+     * 2026-11-01 request: areas 3 and 5 only buy ★1/★2 relics, so ★3/★4 are skipped there.
+     * Areas absent from this map keep the unrestricted behaviour.
+     */
+    private val skipRelicRaritiesByArea: Map<Int, Set<Int>> =
+        mapOf(3 to setOf(3, 4), 5 to setOf(3, 4)),
+    /** Kept for constructor compatibility. All areas now skip selectors. */
+    @Suppress("UNUSED_PARAMETER") randomRoleImprintsOnlyByArea: Map<Int, Boolean> =
+        mapOf(3 to true, 5 to true),
+    /**
+     * Per-area cap on 300-coin refills inside one shop visit. Area 3 defaults to a single refill:
+     * a second refill there routinely returns a row the current balance cannot buy, so it only
+     * spends coins. Areas absent from this map keep the unlimited behaviour.
+     */
+    refreshLimitsByArea: Map<Int, Int> = ShopPlanningPolicy.DEFAULT_AREA_LIMITS,
+    /**
+     * Areas that clear out the row once the refill button is known to be dark.
+     *
+     * 2026-11-01 request: in area 5 the coins cannot survive the run, so a dark refill button means
+     * the remaining balance can only become score through goods the value gates below otherwise
+     * refuse. The clearance ladder runs after every normal buy decision and follows the coin cost
+     * per point: ★1/★2 relics (5.85–9.10) -> random imprint (9.00) -> ★3 relic (12.35) ->
+     * close. ★4 relics stay refused (32.5). Areas absent from this
+     * set keep the historical behaviour: buy what the gates allow, then close.
+     */
+    private val clearanceArea: Set<Int> = setOf(5),
+    /** Rarities the clearance ladder may still buy after the refill dies. */
+    private val clearanceRelicRarities: Set<Int> = setOf(3),
+    private val planningInputs: (() -> Pair<LabyrinthRunPlanningContext?, Set<String>>)? = null,
+    private val observeDecision: ((LabyrinthShopDecision) -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") choicePoolFor: (String) -> Set<String> = { emptySet() },
+    internal val planningPolicy: ShopPlanningPolicy = ShopPlanningPolicy(refreshEnabled, finalArea, refreshLimitsByArea = refreshLimitsByArea, buyRelics = buyRelics),
+    private val planningNanoTime: (() -> Long)? = null,
+) {
+    internal val purchasesEnabled get() = buyRelics
+
+    internal var planningSlot: LabyrinthBalancedPlanningSlot<List<Any?>, LabyrinthShopDecision>? = null
+    internal var requestedPlanningKey: List<Any?>? = null
+        private set
+    @Volatile private var degradedVisit: Pair<Pair<Long?, Long>, Throwable>? = null
+    @Volatile private var area4Assortment: Pair<Pair<Long?, Long>, ShopShelfModel>? = null
+    @Volatile private var lastWholeShelf: Pair<List<Any?>, LabyrinthShopDecision>? = null
+
+    private fun markDegraded(visit: Pair<Long?, Long>, area: Int?, failure: Throwable) {
+        if (degradedVisit?.first == visit) return
+        degradedVisit = visit to failure
+        AppLogger.w("PathB", "区域${area}商店 访次=${visit.second} 规划降级，采用当前货架规则", failure)
+    }
+
+    fun decide(
+        currentArea: Int?,
+        items: List<LabyrinthShopItemMatch>,
+        acquired: List<LabyrinthObservedRelic>,
+        calibratedStacks: Map<LabyrinthRelicMark, Int> = emptyMap(),
+        refreshAvailable: Boolean,
+        lockedFocus: LabyrinthRelicMark? = null,
+        relicPurchasesInCycle: Int = 0,
+        refreshAvailabilityKnown: Boolean = true,
+        refreshesUsedInVisit: Int = 0,
+        coinBalance: Int? = null,
+        stockScanComplete: Boolean = true,
+        allowSecondaryPurchases: Boolean = true,
+        allowClearancePurchases: Boolean = true,
+        planningContext: LabyrinthRunPlanningContext? = null,
+        acquiredCharacterIds: Set<String> = emptySet(),
+        notifyObserver: Boolean = true,
+        stockVersion: ShopStockVersion = ShopStockVersion(0, 0),
+    ): LabyrinthShopDecision {
+        requestedPlanningKey = null
+        val inputs = if (planningContext == null) planningInputs?.invoke() else null
+        val rawPlanning = planningContext ?: inputs?.first
+        val effectiveCoinBalance = coinBalance ?: rawPlanning?.alphaRupee
+        val resolvedPlanning = rawPlanning?.let {
+            if (it.alphaRupee == null && effectiveCoinBalance != null) it.copy(alphaRupee = effectiveCoinBalance) else it
+        }
+        val resolvedAcquired = inputs?.second ?: acquiredCharacterIds
+        val decision = decideStock(currentArea, items, acquired, calibratedStacks, refreshAvailable, lockedFocus,
+            relicPurchasesInCycle, refreshAvailabilityKnown, refreshesUsedInVisit, effectiveCoinBalance,
+            stockScanComplete, allowSecondaryPurchases, allowClearancePurchases, resolvedPlanning, resolvedAcquired, stockVersion)
+        val sourced = when (decision) {
+            is LabyrinthShopDecision.BuyRelic -> decision.copy(
+                planningSource = decision.planningSource ?: decision.relicDecision.planningSource ?: "规则",
+            )
+            is LabyrinthShopDecision.BuyRoleImprint -> decision.copy(planningSource = decision.planningSource ?: "规则")
+            is LabyrinthShopDecision.Refresh -> decision.copy(planningSource = decision.planningSource ?: "规则")
+            is LabyrinthShopDecision.Close -> decision.copy(planningSource = decision.planningSource ?: "规则")
+            is LabyrinthShopDecision.Wait -> decision
+        }
+        if (notifyObserver && inputs != null) notifyDecision(sourced)
+        return sourced
+    }
+
+    internal fun notifyDecision(decision: LabyrinthShopDecision) {
+        observeDecision?.invoke(decision)
+    }
+
+    internal fun planningSnapshot() = planningInputs?.invoke()
+
+    private fun decideStock(
+        currentArea: Int?,
+        items: List<LabyrinthShopItemMatch>,
+        acquired: List<LabyrinthObservedRelic>,
+        calibratedStacks: Map<LabyrinthRelicMark, Int>,
+        refreshAvailable: Boolean,
+        lockedFocus: LabyrinthRelicMark?,
+        relicPurchasesInCycle: Int,
+        refreshAvailabilityKnown: Boolean,
+        refreshesUsedInVisit: Int,
+        coinBalance: Int?,
+        stockScanComplete: Boolean,
+        allowSecondaryPurchases: Boolean,
+        allowClearancePurchases: Boolean,
+        planningContext: LabyrinthRunPlanningContext?,
+        acquiredCharacterIds: Set<String>,
+        stockVersion: ShopStockVersion,
+    ): LabyrinthShopDecision {
+        if (!buyRelics) return LabyrinthShopDecision.Close("策略已关闭商店购买，退出商店", immediate = true)
+        val settings = planningContext?.scoreSettings ?: ScoreSettings.currentOfficial()
+        val refreshAllowed = planningPolicy.refreshEnabled && currentArea != null && currentArea >= planningPolicy.refreshFromArea
+        val configuredBudget = currentArea?.let { planningPolicy.refreshLimitsByArea[it] }
+        val refreshBudget = when {
+            currentArea == null -> null
+            currentArea in 1..5 -> planningPolicy.refreshLimit(currentArea, settings)
+            else -> configuredBudget
+        }
+        val refreshPermitted = refreshAllowed && (refreshBudget == null || refreshesUsedInVisit < refreshBudget)
+
+        // D7 商店预设只在区域 1–4 接管；区域 5 交回现有整店 DP / 区域 5 规则花完余额。
+        if (planningPolicy.preset == ShopPolicyPreset.D7 && currentArea != null && currentArea in 1..4) {
+            return decideD7Shop(currentArea, items, acquired, calibratedStacks, lockedFocus, coinBalance,
+                stockScanComplete, planningContext)
+        }
+
+        if (currentArea != null && currentArea in 3..5 && planningContext?.enabled == true) {
+            return planWholeShelf(currentArea, items, acquired, calibratedStacks, lockedFocus, coinBalance,
+                stockScanComplete, refreshAvailable, refreshAvailabilityKnown, refreshesUsedInVisit, stockVersion,
+                planningContext, acquiredCharacterIds)
+        }
+
+        if (currentArea == 3) return decideArea3(items, acquired, calibratedStacks, refreshBudget ?: 0, settings, refreshAvailable, lockedFocus, refreshAvailabilityKnown, refreshesUsedInVisit, coinBalance, stockScanComplete, allowSecondaryPurchases, planningContext, acquiredCharacterIds)
+        if (currentArea == 4) return decideArea4(items, acquired, calibratedStacks, refreshBudget ?: 0, settings, refreshAvailable, lockedFocus, refreshAvailabilityKnown, refreshesUsedInVisit, coinBalance, stockScanComplete, allowSecondaryPurchases)
+        if (currentArea == 5) return decideArea5(items, acquired, calibratedStacks, refreshBudget ?: 0, settings, refreshAvailable, lockedFocus, refreshAvailabilityKnown, refreshesUsedInVisit, coinBalance, stockScanComplete, allowSecondaryPurchases, allowClearancePurchases, planningContext, acquiredCharacterIds)
+        if (currentArea in noPurchaseAreas) return LabyrinthShopDecision.Close("区域${currentArea}按策略不购买商店商品，直接退出")
+
+        fun local(context: LabyrinthRunPlanningContext?, budget: PlanningBudget?) = decideLocalStock(
+            currentArea, items, acquired, calibratedStacks, lockedFocus, relicPurchasesInCycle, refreshAvailable,
+            refreshAvailabilityKnown, refreshesUsedInVisit, refreshAllowed, refreshPermitted, refreshBudget,
+            context, acquiredCharacterIds, budget)
+        if (planningContext?.enabled != true) return local(null, null)
+        val slot = planningSlot
+        val visit = (planningContext.openShop?.blockId ?: planningContext.cursorBlockId) to stockVersion.visit
+        fun recover(failure: Throwable): LabyrinthShopDecision {
+            if (failure is CancellationException || failure is VirtualMachineError) throw failure
+            val rules = local(null, null)
+            LabyrinthFourThreadRuntime.currentToken()?.checkpoint()
+            if (degradedVisit?.first == visit) AppLogger.w("PathB", "区域${currentArea}商店 访次=${visit.second} 沿用当前货架规则")
+            else markDegraded(visit, currentArea, failure)
+            return rules
+        }
+        fun calculate(): LabyrinthShopDecision {
+            val budget = shopBudget(planningContext, slot != null, modelLimit = 24)
+            return local(planningContext, budget).also { budget.checkCancelled?.invoke() }
+        }
+        val degraded = degradedVisit?.takeIf { it.first == visit }?.second
+        if (slot == null) {
+            if (degraded != null) return recover(degraded)
+            return try { calculate() } catch (failure: Throwable) { recover(failure) }
+        }
+
+        // Only inputs that affect the viewport decision participate. Bind the button to this frame below.
+        val offers = items.map { item ->
+            val relic = item.relicMatch
+            listOf(item.slotId, item.stockIdentity(), item.isRandomRoleImprint(), item.purchasable, item.categoryState, item.imprintLabelPending,
+                relic?.relicId, relic?.attribute, relic?.attributeBonus,
+                (relic?.confidence ?: 0.0) >= ambiguousRelicLikeConfidence)
+        }
+        val owned = acquired.map { listOf(it.relicId, it.attribute, it.attributeBonus) }
+        val key = listOf(this, currentArea, stockVersion, offers, owned, calibratedStacks, lockedFocus,
+            relicPurchasesInCycle, refreshAvailable, refreshAvailabilityKnown, refreshesUsedInVisit,
+            planningContext.copy(walletEvidence = null, cacheFingerprint = "", remainingGraph = null, openShop = null),
+            acquiredCharacterIds)
+        requestedPlanningKey = key
+        val result = if (degraded != null) {
+            slot.recheckFallback(key, degraded, null, ::recover)
+        } else slot.request(key, SHOP_PLANNING_TIMEOUT_MS, ::recover, null, logFailure = false, body = ::calculate)
+        return when (result) {
+            null -> LabyrinthShopDecision.Wait("正在计算商店商品收益", LabyrinthShopWaitKind.PLANNING)
+            is LabyrinthShopDecision.BuyRelic -> {
+                val item = items.first { it.slotId == result.item.slotId }
+                result.copy(item = item, relicDecision = result.relicDecision.copy(choice = requireNotNull(item.relicMatch)))
+            }
+            is LabyrinthShopDecision.BuyRoleImprint -> result.copy(item = items.first { it.slotId == result.item.slotId })
+            else -> result
+        }
+    }
+
+    private fun shopBudget(context: LabyrinthRunPlanningContext, async: Boolean, modelLimit: Int = SHOP_MODEL_ESTIMATE_LIMIT): PlanningBudget =
+        PlanningBudget.forShop(context.maxPlanningStates, planningNanoTime ?: System::nanoTime.takeIf { async },
+            LabyrinthFourThreadRuntime.currentToken()?.let { it::checkpoint }, modelLimit)
+
+    private fun decideLocalStock(
+        currentArea: Int?, items: List<LabyrinthShopItemMatch>, acquired: List<LabyrinthObservedRelic>,
+        calibratedStacks: Map<LabyrinthRelicMark, Int>, lockedFocus: LabyrinthRelicMark?, relicPurchasesInCycle: Int,
+        refreshAvailable: Boolean, refreshAvailabilityKnown: Boolean, refreshesUsedInVisit: Int,
+        refreshAllowed: Boolean, refreshPermitted: Boolean, refreshBudget: Int?, planningContext: LabyrinthRunPlanningContext?,
+        acquiredCharacterIds: Set<String>, budget: PlanningBudget?,
+    ): LabyrinthShopDecision {
+        fun planShelf(
+            relics: List<LabyrinthShopItemMatch>,
+            imprint: LabyrinthShopItemMatch?,
+            relicDecision: LabyrinthRelicChoiceDecision? = null,
+            areaRefreshPermitted: Boolean = refreshPermitted,
+            areaRefreshBudget: Int? = refreshBudget,
+        ): LabyrinthShopDecision? {
+            val planning = planningContext?.takeIf { it.enabled } ?: return null
+            val gold = planning.alphaRupee ?: return null
+            if (relicDecision != null && relicChoicePolicy.completesCapstone(relicDecision)) return null
+            if (!refreshAvailabilityKnown && areaRefreshPermitted) return null
+            if (items.any { it.status == LabyrinthShopItemStatus.UNKNOWN ||
+                    (it.purchasable && (it.categoryState == LabyrinthShopCategoryState.READING ||
+                        it.relicMatch?.let { match -> !match.recognized && match.confidence >= ambiguousRelicLikeConfidence } == true)) }
+            ) return null
+            // Vision supplies the button state but has no price OCR. Use the reference shelf
+            // prices to compare affordable actions, retaining all of the existing item gates.
+            val offers = relics.mapNotNull { item ->
+                val relic = item.relicMatch ?: return@mapNotNull null
+                val id = relic.relicId?.toIntOrNull() ?: return@mapNotNull null
+                when (relic.rarity) {
+                    1 -> ShopItem(item.slotId, ShopItemKind.RELIC_1STAR, 1800, relicId = id)
+                    2 -> ShopItem(item.slotId, ShopItemKind.RELIC_2STAR, 2800, relicId = id)
+                    3 -> ShopItem(item.slotId, ShopItemKind.RELIC_3STAR, 3800, relicId = id)
+                    4 -> ShopItem(item.slotId, ShopItemKind.RELIC_4STAR, 9999, relicId = id)
+                    else -> null
+                }
+            } + listOfNotNull(imprint?.let {
+                ShopItem(it.slotId, ShopItemKind.ROLE_IMPRINT, it.shopBasePrice() ?: 1200)
+            })
+            if (offers.size != relics.size + (if (imprint == null) 0 else 1) ||
+                offers.map { it.itemId }.distinct().size != offers.size || items.any { it.imprintLabelPending }) return null
+            val plan = planShopVisit(offers, gold, planning.scoreSettings, planning.difficulty,
+                ShopDiscountModel(planning.enhanceNode21, 40003 in planning.observedRelicIds),
+                shelfModel = ShopShelfModel.forOwnedRelics(planning.observedRelicIds),
+                refreshCount = refreshesUsedInVisit,
+                maxRefreshes = minOf(areaRefreshBudget ?: Int.MAX_VALUE, planning.scoreSettings.maxShopRefreshes),
+                refreshAvailable = areaRefreshPermitted && refreshAvailable,
+                remainingShops = planning.remainingShops.coerceAtLeast(1),
+                budget = requireNotNull(budget),
+                ownedCharacterIds = acquiredCharacterIds.mapTo(hashSetOf(), ::canonicalLabyrinthRoleId))
+            val plannedSlots = plan.buyIndices.map { offers[it].itemId }
+            val source = "PathB-官方分"
+            val explanation = "按当前余额与参考价估计商店收益 ${"%.1f".format(plan.expectedPts)} 分"
+            val selected = relics.firstOrNull { it.relicMatch == relicDecision?.choice }
+            if (selected != null && selected.slotId in plannedSlots && relicDecision != null) {
+                return LabyrinthShopDecision.BuyRelic(selected, relicDecision, relicDecision.planningSource
+                    ?.takeIf { it.startsWith("PathB") } ?: source)
+            }
+            // Keep the relic policy's identity and capstone priority when the DP prefers
+            // a different relic. That candidate will be considered again after the shelf moves.
+            if (relics.any { it.slotId in plannedSlots }) return null
+            if (imprint != null && imprint.slotId in plannedSlots) {
+                return LabyrinthShopDecision.BuyRoleImprint(imprint, requireNotNull(imprint.roleImprintLabel), explanation, source)
+            }
+            if (plan.shouldRefresh) return LabyrinthShopDecision.Refresh(explanation, source)
+            return LabyrinthShopDecision.Close(explanation, planningSource = source)
+        }
+
+        // See [clearanceArea]: a dark refill button in area 5 unlocks the clearance ladder at the
+        // end of this function, and suspends the "still reading / ambiguous / unknown" waits so a
+        // row that never resolves cannot park the visit for ever.
+        val clearance = currentArea != null && currentArea in clearanceArea &&
+            refreshPermitted && refreshAvailabilityKnown && !refreshAvailable
+
+        // Exact role identity is required before spending coins on an imprint. A coarse
+        // ROLE_IMPRINT classification is still useful because it proves the slot is not a relic
+        // and can recover an exhausted stock cycle after an app restart/reinstall.
+        val purchasableRoleImprint = bestRandomImprint(items, null, null)
+
+        // A purchasable imprint whose role name OCR has not recovered yet proves the shelf is not
+        // empty, so the visit must not end on it. Recognition keeps a bounded grace window open
+        // for the remaining title crops; only once that window closes may the close decisions
+        // below fire.
+        // 2026-11-09: areas 5 and 3 both closed with coins left and one such imprint unsold.
+        val pendingRoleImprint = items.firstOrNull { item ->
+            item.categoryState == LabyrinthShopCategoryState.READY && item.purchasable &&
+                item.kind == LabyrinthShopItemKind.ROLE_IMPRINT &&
+                item.roleImprintLabel.isNullOrBlank() && item.imprintLabelPending
+        }
+        fun waitForPendingImprint(reason: String): LabyrinthShopDecision = pendingRoleImprint?.let {
+            LabyrinthShopDecision.Wait(
+                "${it.slotId}已确认是职能印记，职能名尚未读出，等待重新识别后再决定",
+            )
+        } ?: LabyrinthShopDecision.Close(reason)
+
+        // The game exposes exactly three relic goods per stock cycle. In a continuous session the
+        // counter below reaches 3 from purchase-complete commits. If the app is restarted while
+        // still inside the shop, that volatile counter is lost; when all three active goods have
+        // already compacted to role-imprints, the relic stock is nevertheless unambiguously
+        // exhausted and the cycle can be recovered without re-identifying a nonexistent relic.
+        val visibleStockExhausted = items.size == relicsPerStockCycle &&
+            items.all { it.categoryState == LabyrinthShopCategoryState.READY && it.kind == LabyrinthShopItemKind.ROLE_IMPRINT }
+        val effectiveRelicPurchasesInCycle = if (visibleStockExhausted) {
+            maxOf(relicPurchasesInCycle, relicsPerStockCycle)
+        } else {
+            relicPurchasesInCycle
+        }
+
+        // A committed cycle is sufficient even when the refill titles are still being read.
+        if (effectiveRelicPurchasesInCycle >= relicsPerStockCycle) {
+            if (refreshPermitted && !refreshAvailabilityKnown) {
+                return LabyrinthShopDecision.Wait("遗物已买完，等待刷新按钮稳定识别")
+            }
+            if (!clearance) planShelf(emptyList(), purchasableRoleImprint)?.let { return it }
+            if (refreshPermitted && refreshAvailable) {
+                return LabyrinthShopDecision.Refresh(
+                    if (visibleStockExhausted && relicPurchasesInCycle < relicsPerStockCycle) {
+                        "当前三个商品位均为职能印记，恢复为本轮三个遗物已售罄；按策略花300刷新下一轮遗物"
+                    } else {
+                        "本轮前三个遗物已买完，按策略花300刷新下一轮遗物"
+                    },
+                )
+            }
+            if (purchasableRoleImprint != null) {
+                return LabyrinthShopDecision.BuyRoleImprint(
+                    item = purchasableRoleImprint,
+                    label = purchasableRoleImprint.roleImprintLabel ?: "职能印记",
+                    reason = "本轮三个遗物已买完且无法继续刷新，用剩余金币购买可确认印记",
+                )
+            }
+            if (items.any { it.purchasable && it.categoryState == LabyrinthShopCategoryState.READING }) {
+                return LabyrinthShopDecision.Wait("遗物已买完，正在有限重试确认剩余商品类别")
+            }
+            // During clearance the visit continues to the ladder at the end of this function
+            // instead of closing here.
+            if (!clearance) {
+                return waitForPendingImprint(
+                    if ((currentArea ?: 0) >= planningPolicy.refreshFromArea) {
+                        "本轮前三个遗物已买完且无法刷新，也没有可购买印记，结束商店"
+                    } else {
+                        "区域${currentArea ?: "?"}本轮前三个遗物已买完，没有可购买印记，结束商店"
+                    },
+                )
+            }
+        }
+        val purchasable = items.filter { item ->
+            item.purchasable && item.categoryState == LabyrinthShopCategoryState.READY &&
+                (item.kind == LabyrinthShopItemKind.ROLE_IMPRINT || acquired.none { it.relicId == item.relicMatch?.relicId })
+        }
+        val skipRelicRarities = currentArea?.let { skipRelicRaritiesByArea[it] } ?: emptySet()
+        val recognizedRelicItems = purchasable.filter {
+            it.kind != LabyrinthShopItemKind.ROLE_IMPRINT && it.relicMatch?.recognized == true &&
+                (it.relicMatch?.rarity ?: 0) !in skipRelicRarities
+        }
+        // Clearance candidates: the goods the value gates refuse, kept aside so the ladder at the
+        // end of this function can spend the dying balance on them in cost order.
+        val clearanceRelicItems = if (clearance) {
+            purchasable.filter {
+                it.kind != LabyrinthShopItemKind.ROLE_IMPRINT &&
+                    it.relicMatch?.recognized == true &&
+                    (it.relicMatch?.rarity ?: 0) in clearanceRelicRarities
+            }
+        } else {
+            emptyList()
+        }
+        if (recognizedRelicItems.isNotEmpty()) {
+            val candidates = recognizedRelicItems.mapNotNull(LabyrinthShopItemMatch::relicMatch)
+            val relicDecision = relicChoicePolicy.choose(
+                acquired = acquired,
+                candidates = candidates,
+                calibratedStacks = calibratedStacks,
+                currentArea = currentArea,
+                lockedFocus = lockedFocus,
+                planningContext = planningContext,
+                acquiredCharacterIds = acquiredCharacterIds,
+                budget = budget,
+            )
+            if (relicDecision != null) {
+                planShelf(recognizedRelicItems, purchasableRoleImprint, relicDecision)?.let { return it }
+                val item = recognizedRelicItems.first { it.relicMatch?.relicId == relicDecision.choice.relicId }
+                return LabyrinthShopDecision.BuyRelic(item, relicDecision)
+            }
+            return LabyrinthShopDecision.Wait("已识别到遗物，但属性/层数元数据不足，拒绝盲买")
+        }
+
+        if (refreshAllowed && items.any { it.status == LabyrinthShopItemStatus.UNKNOWN }) {
+            return LabyrinthShopDecision.Wait("商店商品按钮尚未完整识别，等待稳定后再决定刷新或退出")
+        }
+
+        val reading = items.firstOrNull { it.purchasable && it.categoryState == LabyrinthShopCategoryState.READING }
+        if (reading != null) {
+            return LabyrinthShopDecision.Wait("${reading.slotId}正在确认商品类别（${reading.categoryAttempt}/3轮）")
+        }
+        val ambiguous = purchasable.firstOrNull { item ->
+            if (item.kind == LabyrinthShopItemKind.ROLE_IMPRINT || item.categoryState == LabyrinthShopCategoryState.EXHAUSTED)
+                return@firstOrNull false
+            val relic = item.relicMatch ?: return@firstOrNull false
+            !relic.recognized && relic.confidence >= ambiguousRelicLikeConfidence
+        }
+        if (ambiguous != null) {
+            val relic = ambiguous.relicMatch
+            return LabyrinthShopDecision.Wait(
+                "${ambiguous.slotId}疑似遗物(${"%.2f".format(relic?.confidence ?: 0.0)})但身份未过安全线",
+            )
+        }
+
+        // Purchase counts can be lost on restart, and sold-out/disabled titles may never pass
+        // OCR. Button state independently proves that those goods cannot be bought. Require the
+        // complete row: missing controls and unresolved affordable goods do not prove depletion.
+        //
+        // A relic the area gate refuses must count as gone as well. The buy branch above already
+        // filters it out, so leaving it actionable here makes a row of "one refused relic plus
+        // imprints" look like it still has stock: the run then neither buys nor refills, and
+        // closes the shop with coins left over. 2026-11-01 area 5: 極醒护身符 ★3 on the shelf,
+        // 7,760 coins and a usable 300-coin refresh -> three Close decisions in 8 seconds.
+        val noActionableRelicInRow = items.size == relicsPerStockCycle && items.all { item ->
+            val refusedByArea = item.kind != LabyrinthShopItemKind.ROLE_IMPRINT &&
+                item.purchasable && item.categoryState == LabyrinthShopCategoryState.READY &&
+                item.relicMatch?.recognized == true &&
+                (item.relicMatch?.rarity ?: 0) in skipRelicRarities
+            item.status == LabyrinthShopItemStatus.DISABLED || refusedByArea ||
+                (item.purchasable && item.categoryState == LabyrinthShopCategoryState.READY &&
+                    item.kind == LabyrinthShopItemKind.ROLE_IMPRINT)
+        }
+        if (refreshPermitted && noActionableRelicInRow) {
+            if (!refreshAvailabilityKnown) {
+                return LabyrinthShopDecision.Wait("当前商品行没有可购买遗物，等待刷新按钮稳定识别")
+            }
+            if (!clearance) planShelf(emptyList(), purchasableRoleImprint)?.let { return it }
+            if (refreshAvailable) {
+                return LabyrinthShopDecision.Refresh("当前商品行没有可购买遗物，按策略花300刷新下一轮遗物")
+            }
+        }
+
+        if (purchasableRoleImprint != null) {
+            if (!clearance) planShelf(emptyList(), purchasableRoleImprint)?.let { return it }
+            return LabyrinthShopDecision.BuyRoleImprint(
+                item = purchasableRoleImprint,
+                label = purchasableRoleImprint.roleImprintLabel ?: "职能印记",
+                reason = "当前没有可继续购买的遗物，购买可确认印记作为剩余金币兜底",
+            )
+        }
+
+        // Clearance ladder (area 5 only, refill button known to be dark): the balance cannot buy
+        // new stock any more, so pay for the refused goods in cost order. ★1/★2 relics and the
+        // random imprint have already had their chance above; ★4 stays refused at 32.5 coins/point.
+        if (clearanceRelicItems.isNotEmpty()) {
+            val candidates = clearanceRelicItems.mapNotNull(LabyrinthShopItemMatch::relicMatch)
+            val relicDecision = relicChoicePolicy.choose(
+                acquired = acquired,
+                candidates = candidates,
+                calibratedStacks = calibratedStacks,
+                currentArea = currentArea,
+                lockedFocus = lockedFocus,
+                planningContext = planningContext,
+                acquiredCharacterIds = acquiredCharacterIds,
+                budget = budget,
+            )
+            if (relicDecision != null) {
+                val item = clearanceRelicItems.first { it.relicMatch?.relicId == relicDecision.choice.relicId }
+                return LabyrinthShopDecision.BuyRelic(item, relicDecision)
+            }
+        }
+
+        return waitForPendingImprint(
+            when {
+                items.any { it.categoryState == LabyrinthShopCategoryState.EXHAUSTED } ->
+                    "未确认商品已完成三轮识别并跳过；没有可确认购买项，退出商店"
+                !planningPolicy.refreshEnabled -> "策略禁止刷新，当前无可确认遗物或可购买印记，结束商店"
+                currentArea != null && refreshBudget != null && refreshesUsedInVisit >= refreshBudget ->
+                    "区域${currentArea}本店刷新额度已用完（上限${refreshBudget}次），结束商店"
+                (currentArea ?: 0) >= planningPolicy.refreshFromArea && refreshAvailable ->
+                    "当前商品行尚未确认已无可购买遗物，不提前刷新；且没有可购买印记，结束商店"
+                (currentArea ?: 0) >= planningPolicy.refreshFromArea ->
+                    "当前无可确认遗物、可购买印记或可用刷新，结束商店"
+                else -> "区域${currentArea ?: "?"}当前无可确认遗物或可购买印记，结束商店"
+            },
+        )
+    }
+
+    private fun planWholeShelf(
+        area: Int,
+        items: List<LabyrinthShopItemMatch>,
+        acquired: List<LabyrinthObservedRelic>,
+        stacks: Map<LabyrinthRelicMark, Int>,
+        focus: LabyrinthRelicMark?,
+        coins: Int?,
+        complete: Boolean,
+        buttonEnabled: Boolean,
+        buttonKnown: Boolean,
+        used: Int,
+        version: ShopStockVersion,
+        planning: LabyrinthRunPlanningContext,
+        acquiredRoles: Set<String>,
+    ): LabyrinthShopDecision {
+        val gold = coins ?: return LabyrinthShopDecision.Wait("等待金币识别两次一致后重试", LabyrinthShopWaitKind.COINS)
+        if (!complete) return scanWait()
+        val started = System.nanoTime()
+        if (items.any { it.blocksWholeShelf(gold) })
+            return LabyrinthShopDecision.Wait("等待整店商品识别完成", LabyrinthShopWaitKind.ITEMS)
+        val settings = planning.scoreSettings
+        val roles = acquiredRoles.mapTo(sortedSetOf(), ::canonicalLabyrinthRoleId)
+        val relicIds = planning.observedRelicIds + acquired.mapNotNull { it.relicId.toIntOrNull() }
+        val projection = planning.shopProjection(relicIds, roles)
+        val fixed = planning.confirmedPts * 100 + planning.scoreRemainder + (projection?.fixedTicks ?: 0L)
+        val source = if (projection == null) "PathB-本店经济" else pathBSource(false)
+        val refreshFee = settings.refreshFeeOrNull(used)?.takeIf {
+            projection != null && used < planningPolicy.refreshLimit(area, settings) && gold >= it
+        }
+        if (refreshFee != null && !buttonKnown) return LabyrinthShopDecision.Wait("等待刷新按钮稳定识别")
+        val block = planning.openShop?.blockId ?: planning.cursorBlockId
+        val visit = block to version.visit
+        val buyable = items.filter { it.purchasable }
+        val current = buyable.associateBy { it.offerKey ?: it.slotId }
+        if (current.size != buyable.size) return LabyrinthShopDecision.Wait("等待整店商品位置复核", LabyrinthShopWaitKind.ITEMS)
+        val identifiedOffers = current.mapNotNull { (key, item) ->
+            if (!item.isIdentifiedOffer() || item.kind == LabyrinthShopItemKind.ROLE_IMPRINT && !item.isRandomRoleImprint()) return@mapNotNull null
+            val price = item.shopBasePrice() ?: return@mapNotNull null
+            val relic = item.relicMatch?.takeIf { item.kind == LabyrinthShopItemKind.RELIC }
+            val id = relic?.relicId?.toIntOrNull()
+            val kind = if (id == null) {
+                ShopItemKind.ROLE_IMPRINT
+            } else when (relic?.rarity) {
+                1 -> ShopItemKind.RELIC_1STAR
+                2 -> ShopItemKind.RELIC_2STAR
+                3 -> ShopItemKind.RELIC_3STAR
+                4 -> ShopItemKind.RELIC_4STAR
+                else -> return@mapNotNull null
+            }
+            val mark = LabyrinthRelicMark.fromLabel(relic?.attribute)
+            val bonus = relic?.attributeBonus?.trim()?.toIntOrNull()
+            val award = when {
+                relic == null || isSpecialLabyrinthRelic(relic) -> null
+                mark != null && bonus != null && bonus > 0 -> RelicMarkAward(mark, bonus)
+                else -> return@mapNotNull null
+            }
+            ShopItem(key, kind, price, relicId = id, markAward = award, observedPrice = item.observedPrice)
+        }
+        val regular = planning.regularShopShelfModel ?: ShopShelfModel.forOwnedRelics(relicIds)
+        val offers = identifiedOffers.filterNot { it.bannedEconomicOffer }
+        val model = if (area != 4) regular else {
+            planning.openShop?.initialShelf?.let { planningPolicy.area4Stock(it, relicIds) }
+                ?: area4Assortment?.takeIf { it.first == visit }?.second
+                ?: planningPolicy.area4Stock(identifiedOffers, relicIds).also { if (identifiedOffers.isNotEmpty()) area4Assortment = visit to it }
+        }
+        val fee = refreshFee?.takeIf { buttonEnabled }
+        val cacheKey = listOf(area, block, version, offers, current.values.map { it.stockIdentity() }, roles,
+            relicIds, acquired, stacks, planning.markStacks, focus, gold, projection, fixed, planning.targetScore,
+            planning.enhanceNodeIds, planning.enhanceNode21, settings, planning.difficulty, regular, model, used, fee)
+        lastWholeShelf?.takeIf { it.first == cacheKey }?.let { return it.second }
+        val plan = planEconomicShop(offers, gold, area, planning, projection, relicIds, roles, planningPolicy,
+            model, regular, used, fee, version)
+        val reason = if (planning.targetScore > 0)
+            "通关条件下商店补足目标的概率 ${"%.2f".format(plan.hitProbability * 100)}%，预计收集 ${"%.1f".format(plan.expectedPoints)} 分"
+            else "预计商店收集 ${"%.1f".format(plan.expectedPoints)} 分"
+        val decision = when (val action = plan.action) {
+            ShopFirstAction.Exit -> LabyrinthShopDecision.Close(reason, planningSource = source)
+            is ShopFirstAction.Refresh -> LabyrinthShopDecision.Refresh(reason, source, action.quote)
+            is ShopFirstAction.Buy -> {
+                val item = current.getValue(action.offerKey)
+                if (item.kind == LabyrinthShopItemKind.ROLE_IMPRINT) {
+                    LabyrinthShopDecision.BuyRoleImprint(item, requireNotNull(item.roleImprintLabel), reason, source)
+                } else {
+                    val candidates = current.filterKeys { it in plan.tiedRelics }.values
+                    val calibrated = (planning.markStacks.keys + stacks.keys).associateWith {
+                        maxOf(stacks.getOrDefault(it, 0), planning.markStacks.getOrDefault(it, 0))
+                    }
+                    val choice = relicChoicePolicy.choose(acquired, candidates.mapNotNull { it.relicMatch },
+                        focus, calibrated, area, planningContext = null)
+                        ?: LabyrinthRelicChoiceDecision(requireNotNull(item.relicMatch), LabyrinthRelicChoicePhase.BUILD_BASELINE,
+                            relicChoicePolicy.markStacks(acquired, calibrated), focus ?: LabyrinthRelicMark.DEFENSE, reason)
+                    val selected = candidates.first { it.relicMatch == choice.choice }
+                    LabyrinthShopDecision.BuyRelic(selected, choice.copy(reason = reason, planningSource = source), source)
+                }
+            }
+        }
+        lastWholeShelf = cacheKey to decision
+        val elapsed = (System.nanoTime() - started) / 1_000_000.0
+        AppLogger.i("PathB", "区域${area}商店 访次=${version.visit} 耗时=${"%.2f".format(elapsed)}ms 动作=${plan.action} $reason")
+        return decision
+    }
+
+    // ===== D7 shop preset (docs/d7-playbook.md §4.3 / §4.5 / §4.6) =====
+
+    /**
+     * D7 商店预设：区域 1–3 预留 [D7ShopPreset.RESERVE_BEFORE_AREA4] 卢币、不买印记、不刷新；
+     * 区域 4 只买 7,499 档四星遗物（按 [D7ShopPreset.area4RelicPriority] 排序），同样不买印记、不刷新。
+     * 区域 5 不进入此分支。
+     */
+    private fun decideD7Shop(
+        currentArea: Int,
+        items: List<LabyrinthShopItemMatch>,
+        acquired: List<LabyrinthObservedRelic>,
+        calibratedStacks: Map<LabyrinthRelicMark, Int>,
+        lockedFocus: LabyrinthRelicMark?,
+        coinBalance: Int?,
+        stockScanComplete: Boolean,
+        planningContext: LabyrinthRunPlanningContext?,
+    ): LabyrinthShopDecision {
+        val source = D7ShopPreset.PLANNING_SOURCE
+        val gold = coinBalance ?: return LabyrinthShopDecision.Wait("等待金币识别两次一致后重试（D7商店）", LabyrinthShopWaitKind.COINS)
+        if (!stockScanComplete) return scanWait()
+        if (items.any { it.blocksWholeShelf(gold) }) {
+            return LabyrinthShopDecision.Wait("等待整店商品识别完成（D7商店）", LabyrinthShopWaitKind.ITEMS)
+        }
+        val owns40003 = planningContext?.observedRelicIds?.contains(40003) == true ||
+            acquired.any { it.relicId.toIntOrNull() == 40003 }
+        val discount = planningContext?.let {
+            ShopDiscountModel(it.enhanceNodeIds?.contains(21) ?: it.enhanceNode21, owns40003)
+        } ?: ShopDiscountModel(enhanceNode21 = true, relic40003 = owns40003)
+        val offers = items.filter { item ->
+            item.kind == LabyrinthShopItemKind.RELIC && item.isIdentifiedOffer() &&
+                acquired.none { it.relicId == item.relicMatch?.relicId }
+        }
+        if (currentArea <= 3) {
+            val spendable = gold - D7ShopPreset.RESERVE_BEFORE_AREA4
+            if (spendable <= 0) {
+                return LabyrinthShopDecision.Close(
+                    "D7 区域${currentArea}：余额 $gold ≤ 预留 ${D7ShopPreset.RESERVE_BEFORE_AREA4}，停止消费并退出商店",
+                    immediate = true,
+                    planningSource = source,
+                )
+            }
+            val candidates = offers.filter { item ->
+                val price = item.shopPrice(discount) ?: return@filter false
+                price <= spendable
+            }
+            if (candidates.isEmpty()) {
+                return LabyrinthShopDecision.Close(
+                    "D7 区域${currentArea}：可花 $spendable 内没有可购买的已识别遗物，退出商店",
+                    immediate = true,
+                    planningSource = source,
+                )
+            }
+            val choice = relicChoicePolicy.choose(
+                acquired = acquired,
+                candidates = candidates.mapNotNull(LabyrinthShopItemMatch::relicMatch),
+                lockedFocus = lockedFocus,
+                calibratedStacks = calibratedStacks,
+                currentArea = currentArea,
+                planningContext = null,
+            )
+            if (choice == null) {
+                return LabyrinthShopDecision.Close(
+                    "D7 区域${currentArea}：候选遗物属性/层数元数据不足，拒绝盲买，退出商店",
+                    immediate = true,
+                    planningSource = source,
+                )
+            }
+            val item = candidates.first { it.relicMatch?.relicId == choice.choice.relicId }
+            return LabyrinthShopDecision.BuyRelic(
+                item,
+                choice.copy(
+                    reason = "D7 区域${currentArea}（预留${D7ShopPreset.RESERVE_BEFORE_AREA4}，可花$spendable）：${choice.reason}",
+                    planningSource = source,
+                ),
+                planningSource = source,
+            )
+        }
+        // 区域 4：只买 7,499 档四星系列遗物；D7 以弱体 15 为第一优先级（人机沟通-7 02 篇 §七/§八）：
+        // 弱体未满 15 先买 32006 霜影虛裝深淵大帝，满 15 后转向 守備 > 加速 > 會心 > 強化；不买印记、不刷新。
+        val stacks = relicChoicePolicy.markStacks(acquired, calibratedStacks)
+        val priority = D7ShopPreset.area4Priority(stacks)
+        val capstones = offers.filter { item ->
+            val relic = item.relicMatch ?: return@filter false
+            val id = relic.relicId?.toIntOrNull() ?: return@filter false
+            val mark = LabyrinthRelicMark.fromLabel(relic.attribute)
+            val capped = mark != null && stacks.getValue(mark) >= D7ShopPreset.CAPSTONE_TARGET
+            (relic.rarity == 4 || id in D7ShopPreset.area4RelicIds) && !capped &&
+                item.shopPrice(discount)?.let { it <= gold } == true
+        }.sortedBy { item ->
+            val id = item.relicMatch?.relicId?.toIntOrNull()
+            priority.indexOf(id).let { rank -> if (rank < 0) Int.MAX_VALUE else rank }
+        }
+        val chosen = capstones.firstOrNull() ?: return LabyrinthShopDecision.Close(
+            "D7 区域4：余额 $gold 内没有可购买的 7,499 四星遗物，退出商店",
+            immediate = true,
+            planningSource = source,
+        )
+        val match = requireNotNull(chosen.relicMatch)
+        val mark = LabyrinthRelicMark.fromLabel(match.attribute)
+        val bonus = match.attributeBonus?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+        val after = if (mark != null && bonus != null) "（${mark.label} ${stacks.getValue(mark)}→${stacks.getValue(mark) + bonus} 层）" else ""
+        val reason = "D7 区域4：购买 7,499 档四星遗物 ${match.displayName ?: match.relicId ?: chosen.slotId}$after；弱体15优先，不买印记、不刷新"
+        // 用 BUILD_BASELINE 提交，避免顺带覆盖后续区域 5 的 focusMark。
+        val decision = LabyrinthRelicChoiceDecision(
+            choice = match,
+            phase = LabyrinthRelicChoicePhase.BUILD_BASELINE,
+            stacksBefore = stacks,
+            focusMark = mark ?: lockedFocus ?: LabyrinthRelicMark.DEFENSE,
+            reason = reason,
+            planningSource = source,
+        )
+        return LabyrinthShopDecision.BuyRelic(chosen, decision, planningSource = source)
+    }
+
+    // ===== Area 3/4/5 legacy purchase order =====
+
+    private fun decideArea3(
+        items: List<LabyrinthShopItemMatch>,
+        acquired: List<LabyrinthObservedRelic>,
+        calibratedStacks: Map<LabyrinthRelicMark, Int>,
+        refreshLimit: Int,
+        settings: ScoreSettings,
+        refreshAvailable: Boolean,
+        lockedFocus: LabyrinthRelicMark?,
+        refreshAvailabilityKnown: Boolean,
+        refreshesUsedInVisit: Int,
+        coinBalance: Int?,
+        stockScanComplete: Boolean,
+        allowSecondaryPurchases: Boolean,
+        planningContext: LabyrinthRunPlanningContext?,
+        acquiredCharacterIds: Set<String>,
+    ): LabyrinthShopDecision {
+        if (coinBalance == null) return LabyrinthShopDecision.Wait("等待金币识别两次一致后重试（3图）", LabyrinthShopWaitKind.COINS)
+        buyBestRelic(items, setOf(1), acquired, calibratedStacks, 3, lockedFocus, planningContext, acquiredCharacterIds)?.let { return it }
+        // A whole-store priority pass must finish before current-view imprints may consume coins.
+        if (!allowSecondaryPurchases) {
+            waitForUnresolved(items)?.let { return it }
+            return scanWait()
+        }
+        pendingImprintWait(items)?.let { return it }
+        val gate = when (refreshesUsedInVisit) {
+            0 -> 7620
+            1 -> 3510
+            else -> null
+        }
+        val imprint = bestRandomImprint(items, gate, coinBalance)
+        imprint?.let { item ->
+            return LabyrinthShopDecision.BuyRoleImprint(item, item.roleImprintLabel ?: "职能印记", "3图购买随机角色印记")
+        }
+        waitForUnresolved(items)?.let { return it }
+        if (!stockScanComplete) return scanWait()
+        val cost = settings.refreshFeeOrNull(refreshesUsedInVisit)
+        if (refreshesUsedInVisit < refreshLimit && cost != null) {
+            if (!refreshAvailabilityKnown) return LabyrinthShopDecision.Wait("等待刷新按钮稳定识别（3图）")
+            if (refreshAvailable && coinBalance >= cost) {
+                return LabyrinthShopDecision.Refresh("3图第" + (refreshesUsedInVisit + 1) + "次刷新（" + cost + "金币）")
+            }
+        }
+        return LabyrinthShopDecision.Close("3图无可确认购买项，退出商店")
+    }
+
+    private fun decideArea4(
+        items: List<LabyrinthShopItemMatch>,
+        acquired: List<LabyrinthObservedRelic>,
+        calibratedStacks: Map<LabyrinthRelicMark, Int>,
+        refreshLimit: Int,
+        settings: ScoreSettings,
+        refreshAvailable: Boolean,
+        lockedFocus: LabyrinthRelicMark?,
+        refreshAvailabilityKnown: Boolean,
+        refreshesUsedInVisit: Int,
+        coinBalance: Int?,
+        stockScanComplete: Boolean,
+        allowSecondaryPurchases: Boolean,
+    ): LabyrinthShopDecision {
+        if (coinBalance == null) return LabyrinthShopDecision.Wait("等待金币识别两次一致后重试（4图）", LabyrinthShopWaitKind.COINS)
+        val savingBalance = 8000
+        if (coinBalance <= savingBalance) return LabyrinthShopDecision.Close("4图余额≤" + savingBalance + "，停手退出商店", immediate = true)
+        pendingImprintWait(items.filter { !it.choiceRoleImprint })?.let { return it }
+        bestRandomImprint(items, null, coinBalance)?.let { item ->
+            return LabyrinthShopDecision.BuyRoleImprint(item, item.roleImprintLabel ?: "职能印记", "4图购买随机角色印记")
+        }
+        waitForUnresolved(items)?.let { return it }
+        if (!stockScanComplete) return scanWait()
+        val cost = settings.refreshFeeOrNull(refreshesUsedInVisit)
+        if (refreshesUsedInVisit < refreshLimit && cost != null) {
+            if (coinBalance - cost <= savingBalance)
+                return LabyrinthShopDecision.Close("4图刷新后余额≤" + savingBalance + "，不刷新，停手退出商店")
+            if (!refreshAvailabilityKnown) return LabyrinthShopDecision.Wait("等待刷新按钮稳定识别（4图）")
+            if (refreshAvailable && coinBalance >= cost) {
+                return LabyrinthShopDecision.Refresh("4图第" + (refreshesUsedInVisit + 1) + "次刷新（" + cost + "金币）")
+            }
+        }
+        return LabyrinthShopDecision.Close("4图无可确认购买项，退出商店")
+    }
+
+    /**
+     * Area 5 explicit order: ★1 relic -> random imprint -> ★2 relic -> ★3 relic -> close.
+     * Rounds 1 and 2 gate ★2/★3 on the current confirmed coin balance; the
+     * final round allows ★2/★3 only after the two-refresh cap is spent.
+     */
+    private fun decideArea5(
+        items: List<LabyrinthShopItemMatch>,
+        acquired: List<LabyrinthObservedRelic>,
+        calibratedStacks: Map<LabyrinthRelicMark, Int>,
+        refreshLimit: Int,
+        settings: ScoreSettings,
+        refreshAvailable: Boolean,
+        lockedFocus: LabyrinthRelicMark?,
+        refreshAvailabilityKnown: Boolean,
+        refreshesUsedInVisit: Int,
+        coinBalance: Int?,
+        stockScanComplete: Boolean,
+        allowSecondaryPurchases: Boolean,
+        allowClearancePurchases: Boolean,
+        planningContext: LabyrinthRunPlanningContext?,
+        acquiredCharacterIds: Set<String>,
+    ): LabyrinthShopDecision {
+        if (coinBalance == null) return LabyrinthShopDecision.Wait("等待金币识别两次一致后重试（5图）", LabyrinthShopWaitKind.COINS)
+        buyBestRelic(items, setOf(1), acquired, calibratedStacks, 5, lockedFocus, planningContext, acquiredCharacterIds)?.let { return it }
+        // A whole-store priority pass must finish before current-view imprints may consume coins.
+        if (!allowSecondaryPurchases) {
+            waitForUnresolved(items)?.let { return it }
+            return scanWait()
+        }
+        pendingImprintWait(items)?.let { return it }
+        val randomImprint = bestRandomImprint(items, null, coinBalance)
+        randomImprint?.let { item ->
+            return LabyrinthShopDecision.BuyRoleImprint(item, item.roleImprintLabel ?: "职能印记", "5图购买随机角色印记")
+        }
+        if (allowClearancePurchases) {
+            if (refreshesUsedInVisit == 0) {
+                if (coinBalance >= ROUND1_STAR2_MIN_BALANCE) {
+                    buyBestRelic(items, setOf(2), acquired, calibratedStacks, 5, lockedFocus, planningContext, acquiredCharacterIds)?.let { return it }
+                }
+                if (coinBalance >= ROUND1_STAR3_MIN_BALANCE) {
+                    buyBestRelic(items, setOf(3), acquired, calibratedStacks, 5, lockedFocus, planningContext, acquiredCharacterIds)?.let { return it }
+                }
+            } else if (refreshesUsedInVisit == 1) {
+                if (coinBalance >= ROUND2_STAR2_MIN_BALANCE) {
+                    buyBestRelic(items, setOf(2), acquired, calibratedStacks, 5, lockedFocus, planningContext, acquiredCharacterIds)?.let { return it }
+                }
+                if (coinBalance >= ROUND2_STAR3_MIN_BALANCE) {
+                    buyBestRelic(items, setOf(3), acquired, calibratedStacks, 5, lockedFocus, planningContext, acquiredCharacterIds)?.let { return it }
+                }
+            } else {
+                buyBestRelic(items, setOf(2), acquired, calibratedStacks, 5, lockedFocus, planningContext, acquiredCharacterIds)?.let { return it }
+                buyBestRelic(items, setOf(3), acquired, calibratedStacks, 5, lockedFocus, planningContext, acquiredCharacterIds)?.let { return it }
+            }
+        }
+        waitForUnresolved(items)?.let { return it }
+        if (!stockScanComplete) return scanWait()
+        val cost = settings.refreshFeeOrNull(refreshesUsedInVisit)
+        if (refreshesUsedInVisit < refreshLimit && cost != null) {
+            val minCheapestOffer = planningContext?.let {
+                ShopDiscountModel(it.enhanceNode21, 40003 in it.observedRelicIds).price(1200)
+            } ?: MIN_DISCOUNTED_IMPRINT_PRICE
+            if (coinBalance - cost < minCheapestOffer) {
+                return LabyrinthShopDecision.Close("5图刷新后余额不足以购买任何商品，退出商店")
+            }
+            if (!refreshAvailabilityKnown) return LabyrinthShopDecision.Wait("等待刷新按钮稳定识别（5图）")
+            if (refreshAvailable && coinBalance >= cost) {
+                return LabyrinthShopDecision.Refresh("5图第" + (refreshesUsedInVisit + 1) + "次刷新（" + cost + "金币）")
+            }
+        }
+        return LabyrinthShopDecision.Close("5图无可确认购买项，退出商店")
+    }
+
+    private fun recognizedRelicMatches(
+        items: List<LabyrinthShopItemMatch>,
+        rarities: Set<Int>,
+        acquired: List<LabyrinthObservedRelic>,
+    ): List<LabyrinthShopItemMatch> = items.filter { item ->
+        item.categoryState == LabyrinthShopCategoryState.READY &&
+            item.purchasable &&
+            item.kind != LabyrinthShopItemKind.ROLE_IMPRINT &&
+            item.relicMatch?.recognized == true &&
+            (item.relicMatch?.rarity ?: 0) in rarities &&
+            acquired.none { it.relicId == item.relicMatch?.relicId }
+    }
+
+    private fun buyBestRelic(
+        items: List<LabyrinthShopItemMatch>,
+        rarities: Set<Int>,
+        acquired: List<LabyrinthObservedRelic>,
+        calibratedStacks: Map<LabyrinthRelicMark, Int>,
+        area: Int,
+        lockedFocus: LabyrinthRelicMark?,
+        planningContext: LabyrinthRunPlanningContext? = null,
+        acquiredCharacterIds: Set<String> = emptySet(),
+    ): LabyrinthShopDecision? {
+        val candidates = recognizedRelicMatches(items, rarities, acquired)
+        if (candidates.isEmpty()) return null
+        val decision = relicChoicePolicy.choose(
+            acquired = acquired,
+            candidates = candidates.mapNotNull { it.relicMatch },
+            lockedFocus = lockedFocus,
+            calibratedStacks = calibratedStacks,
+            currentArea = area,
+            planningContext = planningContext,
+            acquiredCharacterIds = acquiredCharacterIds,
+        ) ?: return LabyrinthShopDecision.Wait("已识别到遗物，但属性/层数元数据不足，拒绝盲买")
+        val item = candidates.firstOrNull { it.relicMatch?.relicId == decision.choice.relicId }
+            ?: return LabyrinthShopDecision.Wait("遗物身份复核中，暂不购买")
+        return LabyrinthShopDecision.BuyRelic(item, decision)
+    }
+
+    private fun bestRandomImprint(
+        items: List<LabyrinthShopItemMatch>,
+        gate: Int?,
+        coinBalance: Int?,
+    ): LabyrinthShopItemMatch? {
+        if (gate != null && (coinBalance == null || coinBalance < gate)) return null
+        return items.filter { item ->
+            item.categoryState == LabyrinthShopCategoryState.READY &&
+                item.purchasable &&
+                item.isRandomRoleImprint()
+        }.minByOrNull { it.slotId }
+    }
+
+    private fun pendingImprintWait(items: List<LabyrinthShopItemMatch>): LabyrinthShopDecision? {
+        val pending = items.firstOrNull { item ->
+            item.categoryState == LabyrinthShopCategoryState.READY &&
+                item.purchasable &&
+                item.kind == LabyrinthShopItemKind.ROLE_IMPRINT &&
+                item.roleImprintLabel.isNullOrBlank() &&
+                item.imprintLabelPending
+        }
+        return pending?.let { LabyrinthShopDecision.Wait(it.slotId + "职能名尚未读出，重识别中", LabyrinthShopWaitKind.ITEMS) }
+    }
+
+    private fun scanWait() = LabyrinthShopDecision.Wait("当前视口无合规购买项，继续整店扫描", LabyrinthShopWaitKind.SCAN)
+
+    private fun waitForUnresolved(items: List<LabyrinthShopItemMatch>): LabyrinthShopDecision? {
+        val reading = items.firstOrNull { it.purchasable && it.categoryState == LabyrinthShopCategoryState.READING }
+        if (reading != null) {
+            return LabyrinthShopDecision.Wait(reading.slotId + "正在确认商品类别（" + reading.categoryAttempt + "/3轮）", LabyrinthShopWaitKind.ITEMS)
+        }
+        val unknown = items.firstOrNull { it.status == LabyrinthShopItemStatus.UNKNOWN }
+        if (unknown != null) return LabyrinthShopDecision.Wait("商店商品按钮尚未完整识别，等待稳定后再决定", LabyrinthShopWaitKind.ITEMS)
+        return null
+    }
+
+    private companion object {
+        const val ROUND1_STAR2_MIN_BALANCE = 15_000
+        const val ROUND1_STAR3_MIN_BALANCE = 17_000
+        const val ROUND2_STAR2_MIN_BALANCE = 12_320
+        const val ROUND2_STAR3_MIN_BALANCE = 14_520
+        const val MIN_DISCOUNTED_IMPRINT_PRICE = 780
+    }
+}
