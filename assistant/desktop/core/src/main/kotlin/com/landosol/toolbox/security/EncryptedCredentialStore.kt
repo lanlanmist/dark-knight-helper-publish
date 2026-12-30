@@ -1,0 +1,51 @@
+package com.landosol.toolbox.security
+
+import com.landosol.toolbox.core.AppContext
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+
+class EncryptedCredentialStore(
+    context: AppContext,
+    storageName: String = "account-credentials",
+) : CredentialStore {
+    private val encryptedStore = DpapiEncryptedStore(context, storageName)
+
+    override suspend fun save(key: String, credentials: AccountCredentials) {
+        encryptedStore.save(key, encode(credentials))
+    }
+
+    override suspend fun read(key: String): AccountCredentials? = encryptedStore.read(key)?.let(::decode)
+
+    override suspend fun delete(key: String) = encryptedStore.delete(key)
+
+    suspend fun clearAllForTest() = encryptedStore.clearAllForTest()
+
+    private fun encode(credentials: AccountCredentials): ByteArray = encodeAccountCredentials(credentials)
+
+    private fun decode(bytes: ByteArray): AccountCredentials = decodeAccountCredentials(bytes)
+}
+
+internal fun encodeAccountCredentials(credentials: AccountCredentials): ByteArray = ByteArrayOutputStream().use { buffer ->
+    DataOutputStream(buffer).use { output ->
+        output.writeUTF(credentials.loginId)
+        output.writeUTF(credentials.password)
+        // 追加台服三要素：旧记录只有前两个字段，新记录以尾部追加保持双向兼容。
+        output.writeUTF(credentials.twUdid)
+        output.writeUTF(credentials.twViewerId)
+        output.writeUTF(credentials.twShortUdid)
+    }
+    buffer.toByteArray()
+}
+
+internal fun decodeAccountCredentials(bytes: ByteArray): AccountCredentials = DataInputStream(ByteArrayInputStream(bytes)).use { input ->
+    val loginId = input.readUTF()
+    val password = input.readUTF()
+    fun readOptional(): String = try {
+        input.readUTF()
+    } catch (_: java.io.EOFException) {
+        ""
+    }
+    AccountCredentials(loginId, password, readOptional(), readOptional(), readOptional())
+}

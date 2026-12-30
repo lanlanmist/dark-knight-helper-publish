@@ -263,13 +263,13 @@
 
 ### 6.1 正式工作副本与构建验证（P1-a 前置，2026-12-25）
 
-- **工程位置**：`desktop/` = 上游仓库根（`desktop/desktop/` 才是 Gradle 根，含 `gradlew.bat`、`settings.gradle.kts`、`:app :core :device :ocr :platform`），由 `vendor/LimingjieDesktop`（commit `b62699d`）复制而来并去掉 `.git`；上游只读副本保留在 `vendor/`（被 gitignore），需要比对/更新时用。
+- **工程位置**：`assistant/` = 上游仓库根（`assistant/desktop/` 才是 Gradle 根，含 `gradlew.bat`、`settings.gradle.kts`、`:app :core :device :ocr :platform`），由 `vendor/LimingjieDesktop`（commit `b62699d`）复制而来并去掉 `.git`；上游只读副本保留在 `vendor/`（被 gitignore），需要比对/更新时用。
 - **适配落点**（已核对源码）：
   - 资源包：`core/src/main/resources/assets/resource-packs/cn-bilibili/` → 需新增 `tw-sonet/`（内含 `vision/` 模板、`vision.json`、`icons.json` + `icons/`、`characters.landosolroster.json`、`labyrinth-workbook.json`、`relics.laby-workbook.json`、`labyrinth-role-decision.json`、`labyrinth-event-ocr.json`、`manifest.json` 等）；
   - 硬编码 `resource-packs/cn-bilibili` 的 Kotlin 点：`LabyrinthNodeTemplateLoader`、`DesktopLabyrinthEntryFrameProcessor`、`LabyrinthBattleTeamTemplateLoader`、`LabyrinthCharacterTemplateLoader`、`LabyrinthEventChoiceResolver`、`LabyrinthRelicTemplateLoader`、`LabyrinthRoleRatingCatalog`、`LabyrinthRoleDecisionDataLoader`、`DesktopAppGraph`（`icons.json`）；
   - 服务器枚举：`core/src/main/kotlin/com/landosol/toolbox/protocol/bilibili/GameServer.kt` 现只有 `CN_BILIBILI("cn-bilibili", …, "com.bilibili.priconne", …)`；**终结论：不改它，改用 `ResourcePacks`，理由见 §6.2**。
 - **Gradle 验证**：Gradle 8.12.1（wrapper 指定，sha256 `8d97a979…46c94`）从华为云镜像 `mirrors.huaweicloud.com/gradle/gradle-8.12.1-bin.zip` 下载，sha256 与官方一致后放入 `~/.gradle/wrapper/dists/gradle-8.12.1-bin/<hash>/`；`~/.gradle/gradle.properties` 写入 `systemProp.http(s).proxyHost/Port=127.0.0.1:8080`（本地 HTTP 代理端口，按需自备）。
-  - 命令：`cd desktop\desktop; .\gradlew.bat check --console=plain`（`JAVA_HOME=C:\path\to\jdk-21`）。
+  - 命令：`cd assistant\desktop; .\gradlew.bat check --console=plain`（`JAVA_HOME=C:\path\to\jdk-21`）。
   - 结果：**BUILD SUCCESSFUL in 7m 4s**，36 tasks（`:platform :ocr :device :core :app` 的编译+单测全过）；首次因代理 TLS 抖动报 `okio-jvm-3.6.0.jar (bad_record_mac) Tag mismatch`，重跑即过。
 - **下一步（P1-a 编码）**：已完成（见下）。
 
@@ -283,7 +283,7 @@
 - **硬编码改造**（10 个文件，`const val` → `val ... get()`，map 改 getter 以便运行时切换包）：`LabyrinthNodeTemplateLoader`、`DesktopLabyrinthEntryFrameProcessor`（`LabyrinthEntryTemplateLoader` / `LabyrinthShopTemplateLoader` / `LabyrinthLinkChoiceTemplateLoader`）、`LabyrinthBattleTeamTemplateLoader`、`LabyrinthCharacterTemplateLoader`、`LabyrinthEventChoiceResolver`（`LabyrinthEventRecognitionDataLoader`）、`LabyrinthRelicTemplateLoader`、`LabyrinthRoleDecisionDataLoader`、`LabyrinthRoleRatingCatalog`、`DesktopAppGraph`（`icons.json`）。
 - **`tw-sonet` 启动副本**：`core/src/main/resources/assets/resource-packs/tw-sonet/` 由 `cn-bilibili` 整包复制（37.5 MB / 1074 文件）；`manifest.json` 仅改 `packId=tw-sonet`、`version=…-tw-sonet-bootstrap`、`note` 前缀；文件清单与磁盘文件与 `cn-bilibili` 一致。
 - **单测**：`core/src/test/kotlin/com/landosol/toolbox/gamedata/ResourcePacksTest.kt`（默认值/显式 packId/空值拒绝/`ResourcePackLoader` 成功加载 `tw-sonet`/两份包清单与磁盘文件一致）。测试并行安全：不修改全局 `activeId`。
-- **验证**：`cd desktop\desktop; .\gradlew.bat check --console=plain` → **BUILD SUCCESSFUL**（36 tasks），`:core` 239 个测试类 / 2309 tests，0 failed，35 skipped（含新增 `ResourcePacksTest` 6 条）。
+- **验证**：`cd assistant\desktop; .\gradlew.bat check --console=plain` → **BUILD SUCCESSFUL**（36 tasks），`:core` 239 个测试类 / 2309 tests，0 failed，35 skipped（含新增 `ResourcePacksTest` 6 条）。
 - **下一步**：P1-b 视觉模板（用本轮 200+ 张台服截图裁 `tw-sonet/vision/`）。
 
 ### 6.3 P1-b 台服入口四页模板与入口动作（2026-12-25）
@@ -312,7 +312,7 @@
   - 23（D9 出发框）→ `TW_DEPART_CONFIRMATION` 1.000（six=0.862, nine=1.000）；46（D6）→ 1.000（six=1.000, nine=0.862）；
   - 25（出發獎勵）→ `TW_DEPART_REWARD` 1.000（次高 NODE_MAP_VIEW 0.834，margin 0.166）；105（取得道具）仍 `ITEM_REWARD` 1.000（TW_DEPART_REWARD=0.342）；
   - 34 撤退确认 → `NODE_MAP_VIEW` + nodeMove `RETREAT_REFUND`；108 返回确认 → `NON_REFUND_END`（与国服一致）。
-- **测试**：`LabyrinthEntryActionPlannerTest` 新增 5 条（D6/D9 难判、滑回上限与 Wait、难度面板 Wait、出发确认条件与「出發」坐标、出发奖励关闭）；`TwEntryTemplateRegressionTest` 新增 1 条（上述页面分类、6/9 契约、节位可见性、25/105 区分）；`ResourcePacksTest` 将包清单校验改为「tw-sonet 是 cn-bilibili 的超集，磁盘多出文件与清单多出条目一致」。`cd desktop\desktop; .\gradlew.bat check --console=plain` → **BUILD SUCCESSFUL**（`:core:test` 全部通过）。
+- **测试**：`LabyrinthEntryActionPlannerTest` 新增 5 条（D6/D9 难判、滑回上限与 Wait、难度面板 Wait、出发确认条件与「出發」坐标、出发奖励关闭）；`TwEntryTemplateRegressionTest` 新增 1 条（上述页面分类、6/9 契约、节位可见性、25/105 区分）；`ResourcePacksTest` 将包清单校验改为「tw-sonet 是 cn-bilibili 的超集，磁盘多出文件与清单多出条目一致」。`cd assistant\desktop; .\gradlew.bat check --console=plain` → **BUILD SUCCESSFUL**（`:core:test` 全部通过）。
 - **实机单步验证**（2026-12-25，`emulator-5554`，adb 直接点按 + `TwTemplateProbeTest` 逐帧探针；临时截图 `docs/captures/2026-12-25/live_*.png`，不入库）：
   - 冒險 `ADVENTURE` 1.000 → 点 `LABYRINTH_ENTRY` 锚点中心 (1755,665)；2.5 s 后传送门过渡帧分类 `UNKNOWN`（正常过渡，再等即恢复）；
   - 大厅 `DAWN_REALM_HOME_IDLE` 1.000（`dawn.start_standard`、`dawn.ticket_label_standard` 均 1.000，截图为「出發 / 持有的通行證 92/99」）→ 点锚点中心 (1183,607)；
@@ -331,7 +331,7 @@
 - **运行时资源包切换（`DK_RESOURCE_PACK`）**：`ResourcePacks` 新增 `PACK_ENV="DK_RESOURCE_PACK"`、`KNOWN_IDS=[cn-bilibili, tw-sonet]`、`resolveId(raw)`（trim 后命中已知 ID 原样返回，空/未知回退 `DEFAULT_ID`）与 `applyEnvironment(raw = System.getenv(PACK_ENV))`（设置 `activeId` 并返回生效 ID）。`app/Main.kt` 在 `main()` 最开头（`--worker` 分支之前）解析并切换，因此总控与 Worker（`ProcessBuilder` 继承父进程 env，`extraEnvironment` 用 `putIfAbsent`）共用同一个设置；`AppLogger.initialize` 之后记录「资源包：<id>」，未知值另记 warning 并回退。模板/资产路径通过 `ResourcePacks.asset(...)` 等读取，`activeId` 一变全链路生效。启动方式：
   ```powershell
   $env:DK_RESOURCE_PACK='tw-sonet'
-  cd desktop\desktop; .\gradlew.bat :app:run --console=plain
+  cd assistant\desktop; .\gradlew.bat :app:run --console=plain
   ```
   `ResourcePacksTest` 新增纯函数测试（不改全局 `activeId`）。`DesktopSelfTest` 新增 `resource-pack` 检查（验证当前 `activeId` 在资产清单中有条目且能解码一枚包内模板：tw-sonet 验 `vision/tw_entry/tw_guild_guide.png`，其他验 `vision/entry_title_logo.bmp`）；实跑 `:app:run --args="--self-test --offline-startup --data-dir build/selftest-tw"`（`DK_RESOURCE_PACK=tw-sonet`）与 `--data-dir build/selftest-cn`（`DK_RESOURCE_PACK=cn-bilibili`）均 `passed=true`，分别为 `1088 assets in tw-sonet`（模板 420×54）与 `1074 assets in cn-bilibili`（模板 847×323）。
 - **P1-c 事件 OCR 评估（基线结论，已被下方实现取代）**：用 Python 复刻 `LabyrinthEventTextRecognizer` 打分（`score = title*0.35 + choice*0.65`；`choice = label*0.48 + desc*0.37 + digit*0.15`；候选门槛 `score>=0.62 && title>=0.62 && choice>=0.48`，trusted 需 `score>=0.72 && margin>=0.045`），把台服真实 OCR（`99_event_a`：公會管理協會/掩護者/治療者/職階/印記/始源盧幣×200/選擇）对 `tw-sonet/events.placeholder.json`（仍是国服简体 22 条）打分：最高仅 **0.307**（1101：title 0.248、choice 0.339），远低于门槛。台服术语与国服翻译不同（掩護者/治療者/職階/始源盧幣 vs 坦克型/治疗型/职能/阿尔法金币），且 22 个事件中只有 1101 有真实台服 OCR 证据（`docs/tw-ocr-sample.txt`、`docs/tw-ocr-v5.txt`）。**结论**：P1-c 需要台服事件文本证据（台服整局录制的事件截图/OCR 或台服文本来源），不能仅靠现有离线材料；`labyrinth-event-ocr.json` 的 `strategy.selectButtonLabel="选择"` 目前仅被校验、运行时未消费。
@@ -487,7 +487,7 @@
 ### 6.12 台服规则评分档补齐：GameWith 快照 + TW master 技能文本派生（P3，2026-12-26）
 
 - **背景**：`tw-sonet/labyrinth-role-decision.json` 起步是 CN `database-v2` 档案（300 条）加 62 条 `unavailable`；其中 35 个在 TW master/catalog 存在的角色 `userScore` 为 null，三选一/事件/商店选人/编队推荐只能拿到不完整档案或空分。另有 `1371 妮诺(夏日)` 有 `database-v2` 模型但无评分、`1403 媞雅` 完全没有档案、`1701` 与 CN 限定「环奈」撞 id（TW master `170101` 是「吉塔」= 1057 的换装）、`4031 骷髅` 在 TW master 无技能文本。
-- **新增工具**（`desktop/tools/tw-role-decision/`）：
+- **新增工具**（`assistant/tools/tw-role-decision/`）：
   - `gamewith-92923.json`：GameWith 全キャラ評価一覧快照（`https://gamewith.jp/pricone-re/article/show/92923`，capturedAt 2026-12-26，358 行，每行 `name/kind/score`，0–10 分）。
   - `apply_tw_role_decision.py`：`--dry-run --report <path>` 输出逐角色审计；正式运行重写 `tw-sonet/labyrinth-role-decision.json`（保持 CRLF、两空格缩进、`characters` 按字符串 id 升序，`source`/`scoring`/`roleChoice`/`teamPlan` 原样保留，schema 不增键）。默认读本地 `.cache/master_tw.mdb`（不入库，`--master` 可覆盖）。
 - **名称匹配**（GameWith 行 → 角色 id）：NFKC + `覇→霸` + 去除空格/全角空格/`・‧·•∙‥＝=＆&`；候选取自 roster 的 `name`/`officialName`/`aliases` 与 catalog 全部 unit 名；`GAMEWITH_NAME_OVERRIDES` 补 2 个：`1403→ティア`（roster 无 1403）、`1701→ジータ`（与 1057 同一 roster 条目）。除 `4031`（无 GameWith 行）外 36 个目标全部命中。

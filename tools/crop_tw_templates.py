@@ -17,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CAPTURES_ROOT = os.path.join(ROOT, "docs", "captures")
 DEFAULT_CAPTURE = os.path.join(CAPTURES_ROOT, "2026-12-25")
 DEFAULT_PACK = os.path.join(
-    ROOT, "desktop", "desktop", "core", "src", "main", "resources",
+    ROOT, "assistant", "desktop", "core", "src", "main", "resources",
     "assets", "resource-packs", "tw-sonet",
 )
 
