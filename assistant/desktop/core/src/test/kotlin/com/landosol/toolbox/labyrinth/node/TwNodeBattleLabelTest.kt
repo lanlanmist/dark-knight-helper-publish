@@ -20,16 +20,18 @@ import org.junit.Test
  * stall the live run on "target-geometry-visible-but-classification-missing".
  */
 class TwNodeBattleLabelTest {
-    private val repoRoot = generateSequence(File(".").canonicalFile, File::getParentFile).take(8)
+    // Gradle runs tests with the core module as the working directory, so resolve from there
+    // instead of the legacy `desktop/desktop/core` root layout that silently skipped every test.
+    private val coreDir = generateSequence(File(".").canonicalFile, File::getParentFile).take(8)
         .firstOrNull {
-            File(it, "desktop/desktop/core/src/main/resources/assets/resource-packs/tw-sonet").isDirectory
+            File(it, "src/main/resources/assets/resource-packs/tw-sonet").isDirectory
         }
         ?: File(".").canonicalFile
     private val visionDir = File(
-        repoRoot,
-        "desktop/desktop/core/src/main/resources/assets/resource-packs/tw-sonet/vision",
+        coreDir,
+        "src/main/resources/assets/resource-packs/tw-sonet/vision",
     )
-    private val fixtureDir = File(repoRoot, "desktop/desktop/core/src/test/resources/labyrinth")
+    private val fixtureDir = File(coreDir, "src/test/resources/labyrinth")
     private val templates by lazy { loadTemplates(withLabels = true) }
 
     @Test
@@ -129,6 +131,38 @@ class TwNodeBattleLabelTest {
             assertEquals("rect=$rect", LabyrinthNodeTypes.NORMAL_BATTLE, evidence?.blockType)
             assertTrue("rect=$rect score=${evidence?.score}", (evidence?.score ?: 0.0) >= 0.70)
         }
+    }
+
+    @Test
+    fun `an active middle EVENT between stacked nodes survives a neighbour pink leak`() {
+        // 2026-12-25 live: a three-node column whose active EVENT in the middle overlaps the lit
+        // LINK crown below by ~80px. The pink statue used to trip every purple EX gate, so
+        // admitBattleLabel dropped the middle node on every frame, the route target could never be
+        // located and the search fell into ping-pong scrolling.
+        val frame = readFixture("tw-map-middle-event-20261225.png")
+        val classifier = LabyrinthNodeClassifier()
+        val detections = classifier.classifyMapNodes(frame, templates)
+        val column = detections.filter { it.column == 2 && it.isClickable }
+            .sortedBy { it.screenRect?.top ?: Int.MAX_VALUE }
+        assertEquals(
+            detections.joinToString { "${it.column}/${it.row}:${it.blockType}@${it.screenRect}:click=${it.isClickable}" },
+            3,
+            column.size,
+        )
+        assertEquals(
+            listOf(LabyrinthNodeTypes.EVENT, LabyrinthNodeTypes.EVENT, LabyrinthNodeTypes.LINK),
+            column.map { it.blockType },
+        )
+        val middle = column[1]
+        val rect = requireNotNull(middle.screenRect)
+        assertTrue("rect=$rect", rect.left in 760..840 && rect.top in 360..420)
+        assertTrue(
+            "cyan=${middle.cyanGlowScore} rows=${middle.cyanGlowRowCoverage}",
+            middle.cyanGlowScore >= 0.12 && middle.cyanGlowRowCoverage >= 0.08,
+        )
+        // The purple gate still read positive from the neighbour leak; only the cyan proof waives it.
+        assertTrue("purple=${middle.purpleGlowScore}", middle.purpleGlowScore > 0.0)
+        assertEquals(2, middle.row)
     }
 
     @Test

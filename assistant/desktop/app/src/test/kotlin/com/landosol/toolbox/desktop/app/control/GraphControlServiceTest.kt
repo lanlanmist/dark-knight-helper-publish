@@ -38,6 +38,9 @@ import com.landosol.toolbox.protocol.bilibili.GameAccountProfile
 import com.landosol.toolbox.protocol.bilibili.GameSessionResult
 import com.landosol.toolbox.protocol.bilibili.GameLoginResult
 import com.landosol.toolbox.protocol.bilibili.BilibiliGameGateway
+import com.landosol.toolbox.protocol.tw.TwAccountLoginGateway
+import com.landosol.toolbox.protocol.tw.TwAccountLoginInput
+import com.landosol.toolbox.protocol.tw.TwAccountLoginResult
 import com.landosol.toolbox.protocol.tw.TwCredentials
 import com.landosol.toolbox.protocol.tw.TwGameGateway
 import com.landosol.toolbox.protocol.tw.TwScanTransport
@@ -472,6 +475,93 @@ class GraphControlServiceTest {
             assertFalse(logs.contains(udid))
             assertFalse(logs.contains(viewer))
             assertFalse(logs.contains(short))
+        } finally {
+            service.shutdown()
+            withTimeout(15_000) { graph.shutdown() }
+        }
+    }
+
+    @Test fun twAccountLoginCommandReturnsThreeElementsAndKeepsSecretsOutOfSnapshotsAndLogs() = runBlocking {
+        val data = directory.root.toPath().resolve("tw-login-command")
+        val udid = "11111111-2222-4333-8444-555555555555"
+        val viewer = "2222333344"
+        val short = "1400000001"
+        val password = "fixture-secret-pass"
+        val received = mutableListOf<TwAccountLoginInput>()
+        val twGateway = object : TwGameGateway, TwAccountLoginGateway {
+            override suspend fun loginAndLoadProfile(credentials: TwCredentials): GameLoginResult =
+                GameLoginResult.Rejected("not used")
+            override suspend fun loginWithAccount(input: TwAccountLoginInput): TwAccountLoginResult {
+                received += input
+                return TwAccountLoginResult.Success(
+                    TwCredentials(udid, viewer, short),
+                    GameAccountProfile(viewer.toLong(), "台服玩家", 379, "6.0.1"),
+                )
+            }
+        }
+        val graph = DesktopAppGraph(data, suppliedDevice = NoIoDevice(), startupUpdates = false,
+            suppliedTwGateway = { twGateway })
+        val service = GraphControlService(graph, "tw-login", "台服登录")
+        try {
+            val reply = service.execute(ControlOps.ACCOUNT_TW_LOGIN,
+                controlArgs("viewerId" to JsonPrimitive(viewer), "password" to JsonPrimitive(password)))
+            assertEquals(udid, reply.getValue("twUdid").jsonPrimitive.content)
+            assertEquals(viewer, reply.getValue("twViewerId").jsonPrimitive.content)
+            assertEquals(short, reply.getValue("twShortUdid").jsonPrimitive.content)
+            assertTrue(reply.getValue("message").jsonPrimitive.content.contains("台服账号登录成功"))
+            assertTrue(reply.getValue("message").jsonPrimitive.content.contains("台服玩家"))
+            assertEquals(1, received.size)
+            assertEquals(viewer, received.single().viewerId)
+            assertEquals(password, received.single().password)
+            assertFalse(received.single().toString().contains(password))
+            // Control replies are delivered to the local UI only; snapshots and logs must stay sanitized.
+            val snapshot = service.snapshot(false).toString()
+            val logs = graph.log.text()
+            for (secret in listOf(udid, viewer, short, password)) {
+                assertFalse("snapshot leaked $secret", snapshot.contains(secret))
+                assertFalse("log leaked $secret", logs.contains(secret))
+            }
+        } finally {
+            service.shutdown()
+            withTimeout(15_000) { graph.shutdown() }
+        }
+    }
+
+    @Test fun twAccountLoginCommandIsAllowedOnGlobalDataService() = runBlocking {
+        val twGateway = object : TwGameGateway, TwAccountLoginGateway {
+            override suspend fun loginAndLoadProfile(credentials: TwCredentials): GameLoginResult =
+                GameLoginResult.Rejected("not used")
+            override suspend fun loginWithAccount(input: TwAccountLoginInput): TwAccountLoginResult =
+                TwAccountLoginResult.Success(
+                    TwCredentials("11111111-2222-4333-8444-555555555555", "2222333344", "1400000001"),
+                    GameAccountProfile(2222333344L, "台服玩家", 379, "6.0.1"),
+                )
+        }
+        val graph = DesktopAppGraph(directory.root.toPath().resolve("tw-login-data-only"),
+            suppliedDevice = NoIoDevice(), startupUpdates = false, dataOnly = true, suppliedTwGateway = { twGateway })
+        val service = GraphControlService(graph, "tw-login-data", "全局数据")
+        try {
+            val reply = service.execute(ControlOps.ACCOUNT_TW_LOGIN,
+                controlArgs("viewerId" to JsonPrimitive("2222333344"), "password" to JsonPrimitive("fixture-secret-pass")))
+            assertEquals("2222333344", reply.getValue("twViewerId").jsonPrimitive.content)
+        } finally {
+            service.shutdown()
+            withTimeout(15_000) { graph.shutdown() }
+        }
+    }
+
+    @Test fun twAccountLoginOnDataOnlyHostDoesNotRequireDeviceIdentity() = runBlocking {
+        val graph = DesktopAppGraph(directory.root.toPath().resolve("tw-login-no-identity"),
+            suppliedDevice = NoIoDevice(), startupUpdates = false, dataOnly = true)
+        val service = GraphControlService(graph, "tw-login-no-identity", "全局数据")
+        try {
+            assertNull(graph.identityStore.current())
+            // 玩家 ID 格式错误在联网前即返回，可用来确认已越过设备画像要求且未发起真实请求。
+            val failure = runCatching {
+                service.execute(ControlOps.ACCOUNT_TW_LOGIN,
+                    controlArgs("viewerId" to JsonPrimitive("abc"), "password" to JsonPrimitive("fixture-secret-pass")))
+            }.exceptionOrNull()
+            assertEquals("玩家 ID 应为 6-12 位数字", failure?.message)
         } finally {
             service.shutdown()
             withTimeout(15_000) { graph.shutdown() }

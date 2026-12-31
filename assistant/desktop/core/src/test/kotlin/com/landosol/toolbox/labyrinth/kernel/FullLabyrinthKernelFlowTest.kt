@@ -195,7 +195,7 @@ class FullLabyrinthKernelFlowTest {
             assertTrue(EventPackRepository(packs) { base }.loadCompiled().quarantinedErrors.isEmpty())
             assertNull(session.eventCatalogFor(base).byId(reviewed.id))
 
-            feed(frame(Page.RUN_CLEAR_RESULT), 2)
+            feed(frame(Page.RUN_CLEAR_RESULT).copy(runResultScore = 46_000), 2)
             receipt(KernelDomain.SETTLEMENT, "CLOSE_FINAL_SCORE")
             feed(frame(Page.ITEM_REWARD), 2)
             receipt(KernelDomain.SETTLEMENT, "CLOSE_FINAL_ITEM")

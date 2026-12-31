@@ -46,6 +46,9 @@ import com.landosol.toolbox.account.AccountViewModel
 import com.landosol.toolbox.account.SelectedAccountServer
 import com.landosol.toolbox.account.requiresGameCredentials
 import com.landosol.toolbox.account.supportsProtocolTasks
+import com.landosol.toolbox.protocol.tw.TwAccountLoginGateway
+import com.landosol.toolbox.protocol.tw.TwAccountLoginInput
+import com.landosol.toolbox.protocol.tw.TwAccountLoginResult
 import com.landosol.toolbox.protocol.tw.TwCredentialExtractor
 import com.landosol.toolbox.protocol.tw.TwCredentialVerifier
 import com.landosol.toolbox.protocol.tw.TwCredentials
@@ -192,7 +195,7 @@ class DesktopAppGraph(
 
     private var inheritTaskDefaults = sharedData != null && !appConfig.state.value.uiPreferencesSaved
     fun markRuntimePreferencesEdited() { inheritTaskDefaults = false }
-    private val network = NetworkProxyController().also { it.setMode(settings.state.value.networkMode) }
+    private val network = NetworkProxyController().also { it.configure(settings.state.value) }
     private val power = PowerSaveController()
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main + failures)
     private val recognitionScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + failures)
@@ -266,6 +269,8 @@ class DesktopAppGraph(
             val next = global.copy(lastDevice = current.lastDevice)
             if (next != current) settings.save(next)
         }
+        // Worker 启动协议请求前立即应用最新网络模式与代理端点，不等状态收集器调度。
+        network.configure(settings.state.value)
         refreshBattleModelStatus()
         Unit
     }
@@ -445,12 +450,15 @@ class DesktopAppGraph(
                 put("awake", ready?.awake ?: false)
                 put("foregroundPackage", device.foregroundPackage)
                 put("targetPackage", gamePackageName)
+                put("resourcePack", com.landosol.toolbox.gamedata.ResourcePacks.activeId)
+                put("gameServer", selectedGameServer?.name)
                 put("lastFrameMillis", lastCapturedFrameMillis)
                 put("screenshotP95Millis", ready?.timing?.firstOrNull { it.mode == ready.selectedMode }?.p95Millis ?: 0)
             }
         }
     } }
     val incidentCount: Int get() = diagnosticsRecorder.incidentCount()
+    val settlementShotCount: Int get() = diagnosticsRecorder.settlementShotCount()
     fun exportDiagnosticZip(): ByteArray = diagnosticsRecorder.exportDiagnosticZip()
 
     data class ReplayExportStats(val episodes: Int, val battleSamples: Int)
@@ -588,7 +596,7 @@ class DesktopAppGraph(
             else resolutionGuard.disarm(clearStatus = true)
         } }
         diagnostics.start()
-        autoRunScope.launch { settings.state.collect { network.setMode(it.networkMode) } }
+        autoRunScope.launch { settings.state.collect { network.configure(it) } }
         autoRunScope.launch {
             combine(CaptureStateRegistry.observe(), labyrinthController.uiState) { capture, state ->
                 when { capture is CaptureState.Running -> PowerMode.VISUAL; state.isWorking -> PowerMode.NETWORK; else -> PowerMode.IDLE }
@@ -1120,13 +1128,15 @@ class DesktopAppGraph(
 
     private fun twGatewayFor(): TwGameGateway {
         suppliedTwGateway?.let { supplied -> return twGateways.computeIfAbsent("supplied") { guardedTwGateway(supplied()) } }
-        return twGateways.computeIfAbsent(DesktopBindings.identity().deviceKey) {
+        // 台服协议客户端不依赖设备画像；全局数据服务进程不连接模拟器，缺少设备画像时仍须支持纯协议账号登录。
+        val key = identityStore.current()?.deviceKey ?: "no-device"
+        return twGateways.computeIfAbsent(key) {
             guardedTwGateway(TwGameGatewayFactory.create())
         }
     }
 
     private fun guardedTwGateway(delegate: TwGameGateway): TwGameGateway =
-        object : TwGameGateway {
+        object : TwGameGateway, TwAccountLoginGateway {
             override suspend fun loginAndLoadProfile(
                 credentials: TwCredentials,
             ): com.landosol.toolbox.protocol.bilibili.GameLoginResult {
@@ -1146,6 +1156,10 @@ class DesktopAppGraph(
                 }
                 return result.copy(session = session)
             }
+
+            override suspend fun loginWithAccount(input: TwAccountLoginInput): TwAccountLoginResult =
+                (delegate as? TwAccountLoginGateway)?.loginWithAccount(input)
+                    ?: TwAccountLoginResult.ProtocolFailure("台服协议客户端不支持账号登录")
         }
     val accountRepository: AccountRepository by lazy {
         AccountRepository(database, credentialStore, sessionStore, gameSessionRegistry,
@@ -1767,6 +1781,17 @@ class DesktopAppGraph(
         }
     }
 
+    /**
+     * 用「玩家 ID + 引继密码」纯协议模拟台服登录：新 udid 游客注册 → 引继目标账号 → 重新登录校验，
+     * 输出可保存的三要素（udid / viewer_id / short_udid）。不依赖已连接设备，也不切模拟器游戏内账号。
+     */
+    suspend fun loginTwAccount(viewerId: String, password: String): TwAccountLoginResult {
+        check(!busy) { "请先停止当前任务，再进行台服账号登录" }
+        val gateway = twGatewayFor() as? TwAccountLoginGateway
+            ?: return TwAccountLoginResult.ProtocolFailure("台服协议客户端不支持账号登录")
+        return gateway.loginWithAccount(TwAccountLoginInput(viewerId.trim(), password))
+    }
+
     @Synchronized private fun persistIdentity(ready: DeviceReady) {
         val identity = ready.identity
         val snapshot = DeviceIdentitySnapshot(identity.deviceKey, identity.brand, identity.model, identity.release, identity.sdkInt,
@@ -1950,7 +1975,13 @@ internal fun handleSidecarSettledScore(
     val patchedHistory = runHistory.supplementScore(recordId, score)
     // Always backfill ledger END and live UI even when runHistory queued the score before the row existed.
     session.supplementSettledScoreForRecord(recordId, score)
+    AppLogger.i(
+        SIDECAR_LOG_TAG,
+        "sidecar-settled record=$recordId score=$score patchedHistory=$patchedHistory",
+    )
     if (patchedHistory) {
         log.add("本局分数已补记：$score", kind = UserLogKind.KEY)
     }
 }
+
+private const val SIDECAR_LOG_TAG = "RunScoreSidecar"

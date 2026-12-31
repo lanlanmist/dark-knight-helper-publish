@@ -1,5 +1,6 @@
 package com.landosol.toolbox.desktop.app.adapters.score
 
+import com.landosol.toolbox.core.logging.AppLogger
 import com.landosol.toolbox.vision.NativeBitmap
 import com.landosol.toolbox.desktop.ocr.OcrEngine
 import com.landosol.toolbox.desktop.ocr.OnnxOcrEngine
@@ -26,7 +27,9 @@ internal class RunScoreSidecar(
 ) {
     private data class Crop(val width: Int, val height: Int, val pixels: IntArray)
     private data class Frame(val timestamp: Long, val title: Crop, val total: Crop)
-    private data class Pending(val recordId: String, val frames: ArrayDeque<Frame> = ArrayDeque())
+    private class Pending(val recordId: String, val frames: ArrayDeque<Frame> = ArrayDeque()) {
+        var cropFailureLogged = false
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val queue = Channel<Pending>(4)
     private var pending: Pending? = null
@@ -40,8 +43,14 @@ internal class RunScoreSidecar(
                     val candidate = nextCandidate() ?: break
                     recognize(candidate)?.let { save(candidate.recordId, it) }
                 } catch (cancelled: CancellationException) { throw cancelled }
-                catch (failure: Exception) { notice("分数旁路识别未完成，保留原任务流程：${failure.message}") }
-                catch (failure: LinkageError) { notice("分数旁路 OCR 不可用：${failure.message}") }
+                catch (failure: Exception) {
+                    AppLogger.w(LOG_TAG, "sidecar worker failed: ${failure.javaClass.simpleName}", failure)
+                    notice("分数旁路识别未完成，保留原任务流程：${failure.message}")
+                }
+                catch (failure: LinkageError) {
+                    AppLogger.w(LOG_TAG, "sidecar OCR linkage failed: ${failure.message}")
+                    notice("分数旁路 OCR 不可用：${failure.message}")
+                }
             }
         } finally {
             releaseEngine()
@@ -75,16 +84,31 @@ internal class RunScoreSidecar(
         try {
             if (pending?.recordId != recordId || page != LabyrinthEntryPageState.RUN_CLEAR_RESULT) seal()
             if (recordId == null || page != LabyrinthEntryPageState.RUN_CLEAR_RESULT) return
-            val current = pending ?: Pending(recordId).also { pending = it }
+            val current = pending ?: Pending(recordId).also {
+                pending = it
+                AppLogger.i(LOG_TAG, "observe-start record=$recordId frame=${bitmap.width}x${bitmap.height} ts=$timestamp")
+            }
             if (current.frames.lastOrNull()?.timestamp?.let { timestamp <= it } == true) return
-            val title = crop(bitmap, EntryReferenceRect(245, 447, 165, 51)) ?: return
-            val total = crop(bitmap, EntryReferenceRect(730, 195, 460, 105)) ?: return
+            val title = crop(bitmap, TITLE_RECT)
+            val total = crop(bitmap, TOTAL_RECT)
+            if (title == null || total == null) {
+                if (!current.cropFailureLogged) {
+                    current.cropFailureLogged = true
+                    AppLogger.w(
+                        LOG_TAG,
+                        "observe-crop-null record=$recordId frame=${bitmap.width}x${bitmap.height} " +
+                            "title=${title != null} total=${total != null}",
+                    )
+                }
+                return
+            }
             current.frames.addLast(Frame(timestamp, title, total))
             // Keep a bounded window so high-FPS capture still retains an earlier frame >= minFrameSpanMillis back.
             trimFrames(current.frames)
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) {
             pending = null
+            AppLogger.w(LOG_TAG, "observe failed record=$recordId", failure)
             notice("分数画面未缓存，保留原任务流程：${failure.message}")
         }
     }
@@ -126,12 +150,23 @@ internal class RunScoreSidecar(
     private fun seal() {
         val candidate = pending ?: return
         pending = null
-        if (candidate.frames.size < 2) return
+        if (candidate.frames.size < 2) {
+            AppLogger.i(LOG_TAG, "seal-skip record=${candidate.recordId} reason=insufficient_frames frames=${candidate.frames.size}")
+            return
+        }
         val latest = candidate.frames.last()
         val spacedPrevious = if (minFrameSpanMillis > 0L) {
             candidate.frames.dropLast(1)
                 .lastOrNull { latest.timestamp - it.timestamp >= minFrameSpanMillis }
-                ?: return
+                ?: run {
+                    val span = latest.timestamp - candidate.frames.first().timestamp
+                    AppLogger.i(
+                        LOG_TAG,
+                        "seal-skip record=${candidate.recordId} reason=span_too_short frames=${candidate.frames.size} " +
+                            "spanMs=$span requiredMs=$minFrameSpanMillis",
+                    )
+                    return
+                }
         } else {
             candidate.frames[candidate.frames.size - 2]
         }
@@ -139,19 +174,55 @@ internal class RunScoreSidecar(
             frames.addLast(spacedPrevious)
             frames.addLast(latest)
         }
+        val span = latest.timestamp - spacedPrevious.timestamp
         // An OCR backlog never delays capture/actions. Keep memory bounded even if OCR stalls.
-        if (!queue.trySend(pair).isSuccess)
+        val queued = queue.trySend(pair).isSuccess
+        AppLogger.i(
+            LOG_TAG,
+            "seal record=${candidate.recordId} frames=${candidate.frames.size} spanMs=$span queued=$queued",
+        )
+        if (!queued) {
+            AppLogger.w(LOG_TAG, "seal queue busy record=${candidate.recordId} spanMs=$span")
             notice("分数识别队列繁忙，本次保持未识别")
+        }
     }
 
     private suspend fun recognize(candidate: Pending): Long? {
         // Read the last two distinct captured frames after leaving RESULT, avoiding early count-up frames.
         val latest = candidate.frames.last()
-        if (!isScoreDetailsTitle(read(latest.title))) return null
-        val score = parseSidecarScore(read(latest.total)) ?: return null
+        val latestTitle = read(latest.title)
+        if (!isScoreDetailsTitle(latestTitle)) {
+            AppLogger.i(LOG_TAG, "recognize-miss record=${candidate.recordId} reason=latest_title title='$latestTitle'")
+            return null
+        }
+        val latestTotal = read(latest.total)
+        val score = parseSidecarScore(latestTotal)
+        if (score == null) {
+            AppLogger.i(LOG_TAG, "recognize-miss record=${candidate.recordId} reason=latest_total total='$latestTotal'")
+            return null
+        }
         val previous = candidate.frames.first()
-        if (!isScoreDetailsTitle(read(previous.title))) return null
-        return score.takeIf { parseSidecarScore(read(previous.total)) == it }
+        val previousTitle = read(previous.title)
+        if (!isScoreDetailsTitle(previousTitle)) {
+            AppLogger.i(LOG_TAG, "recognize-miss record=${candidate.recordId} reason=previous_title title='$previousTitle'")
+            return null
+        }
+        val previousTotal = read(previous.total)
+        val previousScore = parseSidecarScore(previousTotal)
+        if (previousScore != score) {
+            AppLogger.i(
+                LOG_TAG,
+                "recognize-miss record=${candidate.recordId} reason=score_mismatch latest='$latestTotal'($score) " +
+                    "previous='$previousTotal'($previousScore) spanMs=${latest.timestamp - previous.timestamp}",
+            )
+            return null
+        }
+        AppLogger.i(
+            LOG_TAG,
+            "recognize-hit record=${candidate.recordId} score=$score latestTitle='$latestTitle' latestTotal='$latestTotal' " +
+                "previousTitle='$previousTitle' previousTotal='$previousTotal' spanMs=${latest.timestamp - previous.timestamp}",
+        )
+        return score
     }
 
     private suspend fun read(crop: Crop): String? {
@@ -189,11 +260,24 @@ internal class RunScoreSidecar(
     }
 
     private companion object {
+        const val LOG_TAG = "RunScoreSidecar"
         const val MAX_BUFFERED_FRAMES = 30
+        val TITLE_RECT = EntryReferenceRect(245, 447, 165, 51)
+        val TOTAL_RECT = EntryReferenceRect(730, 195, 460, 105)
     }
 }
 
-internal fun isScoreDetailsTitle(text: String?): Boolean = text?.filterNot(Char::isWhitespace) == "分数明细"
+/** Traditional glyphs shown by the TW client for the same "分数明细" panel title. */
+private val SCORE_DETAILS_TITLE_EQUIVALENTS = mapOf(
+    '數' to '数',
+    '細' to '细',
+)
+
+internal fun isScoreDetailsTitle(text: String?): Boolean = text
+    ?.filterNot(Char::isWhitespace)
+    ?.map { character -> SCORE_DETAILS_TITLE_EQUIVALENTS[character] ?: character }
+    ?.joinToString("")
+    ?.let { it == "分数明细" } == true
 
 internal fun parseSidecarScore(text: String?): Long? {
     val value = text?.trim()?.replace('，', ',') ?: return null

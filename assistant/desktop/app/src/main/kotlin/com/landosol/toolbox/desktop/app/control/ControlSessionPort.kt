@@ -34,6 +34,7 @@ object ControlOps {
     const val ACCOUNT_DELETE="account.delete" // id:Long (UI has already shown deletion confirmation)
     const val ACCOUNT_DISMISS="account.dismiss"
     const val ACCOUNT_TW_EXTRACT="account.twExtract" // 扫描已连接模拟器内存并协议验证台服三要素；reply twUdid/twViewerId/twShortUdid/attempts/scannedBytes/message（仅本地控制通道，不写入日志或快照）
+    const val ACCOUNT_TW_LOGIN="account.twLogin" // 台服账号+引继密码纯协议登录（游客注册→引继→重登校验）；args viewerId:String,password:String；reply twUdid/twViewerId/twShortUdid/message（仅本地控制通道，不写入日志或快照）
     const val STRATEGY_SAVE="strategy.save" // value:LabyrinthStrategySettings
     const val GLOBAL_RULES_SAVE="globalRules.save" // value:LabyrinthGlobalRules
     const val STRATEGY_ADD="strategy.add"

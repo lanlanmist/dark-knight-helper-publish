@@ -19,6 +19,13 @@ class RunConsolePresenterTest {
         assertEquals("Strategies", solver.destination)
     }
 
+    @Test fun successfulRerollKeepsOpeningWithoutBeingReportedAsAbnormalStop() {
+        val info = explainStop(null, "第 1 次刷到完美路线，已保留当前开局")
+        assertTrue(info.success)
+        assertEquals("刷开局完成", info.title)
+        assertFalse(explainStop(null, "请先在设备页连接模拟器").success)
+    }
+
     @Test fun importantLogsAreBoundedByCountAndTextSizeAndSnapshotsRemainImmutable() {
         val log = UserLog()
         val kinds = listOf(UserLogKind.KEY, UserLogKind.WARNING, UserLogKind.ERROR)

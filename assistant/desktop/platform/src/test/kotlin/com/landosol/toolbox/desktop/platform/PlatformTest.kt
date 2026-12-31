@@ -83,10 +83,90 @@ class PlatformTest {
             NetworkProxyController(original).use { controller ->
                 val captured = ProxySelector.getDefault()
                 assertEquals(listOf(proxy), captured.select(URI("https://example.invalid")))
+                assertEquals(listOf(proxy), captured.select(URI("http://example.invalid")))
+                // socket:// 不能代理：JDK 会把系统 HTTP 代理映射成 SOCKS，SocksSocketImpl 会拿它做 SOCKS 握手导致超时。
+                assertEquals(listOf(Proxy.NO_PROXY), captured.select(URI("socket://example.invalid:443")))
                 controller.setMode(NetworkMode.DIRECT)
                 assertEquals(listOf(Proxy.NO_PROXY), captured.select(URI("https://example.invalid")))
+                assertEquals(listOf(Proxy.NO_PROXY), captured.select(URI("socket://example.invalid:443")))
                 controller.setMode(NetworkMode.SYSTEM)
                 assertEquals(listOf(proxy), captured.select(URI("https://example.invalid")))
+                assertEquals(listOf(Proxy.NO_PROXY), captured.select(URI("socket://example.invalid:443")))
+            }
+            assertSame(original, ProxySelector.getDefault())
+        } finally { ProxySelector.setDefault(previous) }
+    }
+
+    @Test fun httpOnlySystemProxyGuardKeepsSocketSchemeDirect() {
+        val httpProxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 8888))
+        val socksProxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", 8888))
+        // 模拟 Windows useSystemProxies：http/https 返回 HTTP 代理，socket:// 返回 SOCKS。
+        val original = object : ProxySelector() {
+            override fun select(uri: URI) = if (uri.scheme == "socket") listOf(socksProxy) else listOf(httpProxy)
+            override fun connectFailed(uri: URI, sa: java.net.SocketAddress, ioe: java.io.IOException) = Unit
+        }
+        val previous = ProxySelector.getDefault()
+        try {
+            ProxySelector.setDefault(original)
+            installHttpOnlySystemProxyGuard()
+            val guarded = ProxySelector.getDefault()
+            assertEquals(listOf(httpProxy), guarded.select(URI("https://example.invalid")))
+            assertEquals(listOf(Proxy.NO_PROXY), guarded.select(URI("socket://127.0.0.1:12345")))
+            installHttpOnlySystemProxyGuard()
+            assertSame(guarded, ProxySelector.getDefault())
+        } finally { ProxySelector.setDefault(previous) }
+    }
+
+    @Test fun manualProxyRoutesHttpOnlyAndNeverFallsBackToSystemProxy() {
+        val systemProxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 8888))
+        val original = object : ProxySelector() {
+            override fun select(uri: URI) = listOf(systemProxy)
+            override fun connectFailed(uri: URI, sa: java.net.SocketAddress, ioe: java.io.IOException) = Unit
+        }
+        val previous = ProxySelector.getDefault()
+        try {
+            NetworkProxyController(original).use { controller ->
+                val captured = ProxySelector.getDefault()
+                controller.setManualProxy(" 10.0.0.2 ", 7890)
+                controller.setMode(NetworkMode.MANUAL)
+                val manual = Proxy(Proxy.Type.HTTP, InetSocketAddress("10.0.0.2", 7890))
+                assertEquals(listOf(manual), captured.select(URI("https://api-pc.so-net.tw/")))
+                assertEquals(listOf(manual), captured.select(URI("http://example.invalid")))
+                assertEquals(listOf(Proxy.NO_PROXY), captured.select(URI("socket://127.0.0.1:12345")))
+                // 端点无效时直连，不能静默回落系统代理。
+                controller.setManualProxy("", 7890)
+                assertEquals(listOf(Proxy.NO_PROXY), captured.select(URI("https://example.invalid")))
+                controller.setManualProxy("bad host", 7890)
+                assertEquals(listOf(Proxy.NO_PROXY), captured.select(URI("https://example.invalid")))
+                controller.setManualProxy("127.0.0.1", 70000)
+                assertEquals(listOf(Proxy.NO_PROXY), captured.select(URI("https://example.invalid")))
+                controller.setManualProxy("127.0.0.1", null)
+                assertEquals(listOf(Proxy.NO_PROXY), captured.select(URI("https://example.invalid")))
+                controller.setMode(NetworkMode.SYSTEM)
+                assertEquals(listOf(systemProxy), captured.select(URI("https://example.invalid")))
+            }
+            assertSame(original, ProxySelector.getDefault())
+        } finally { ProxySelector.setDefault(previous) }
+    }
+
+    @Test fun configureAppliesModeAndManualEndpointTogether() {
+        val systemProxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 8888))
+        val original = object : ProxySelector() {
+            override fun select(uri: URI) = listOf(systemProxy)
+            override fun connectFailed(uri: URI, sa: java.net.SocketAddress, ioe: java.io.IOException) = Unit
+        }
+        val previous = ProxySelector.getDefault()
+        try {
+            NetworkProxyController(original).use { controller ->
+                val captured = ProxySelector.getDefault()
+                controller.configure(DesktopSettings(networkMode = NetworkMode.MANUAL, proxyHost = "127.0.0.1", proxyPort = 10809))
+                assertEquals(listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 10809))), captured.select(URI("https://api-pc.so-net.tw/")))
+                controller.configure(DesktopSettings(networkMode = NetworkMode.MANUAL, proxyHost = "127.0.0.1", proxyPort = 0))
+                assertEquals(listOf(Proxy.NO_PROXY), captured.select(URI("https://api-pc.so-net.tw/")))
+                controller.configure(DesktopSettings(networkMode = NetworkMode.DIRECT, proxyHost = "127.0.0.1", proxyPort = 10809))
+                assertEquals(listOf(Proxy.NO_PROXY), captured.select(URI("https://api-pc.so-net.tw/")))
+                controller.configure(DesktopSettings(networkMode = NetworkMode.SYSTEM))
+                assertEquals(listOf(systemProxy), captured.select(URI("https://api-pc.so-net.tw/")))
             }
             assertSame(original, ProxySelector.getDefault())
         } finally { ProxySelector.setDefault(previous) }

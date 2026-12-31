@@ -178,7 +178,10 @@ class DesktopAdaptersTest {
             val allText = entries.values.joinToString("\n")
             listOf("fixture-password", "fixture-key", "fixture-login", "fixture-token", "console-fixture", "environment-fixture")
                 .forEach { assertFalse("Leaked $it", allText.contains(it)) }
-            assertEquals("traceId=$traceId\n", entries.getValue("summary.txt"))
+            val summary = entries.getValue("summary.txt")
+            assertTrue(summary.contains("traceId=$traceId"))
+            assertTrue(summary.contains("incidents=0"))
+            assertTrue(summary.contains("settlementShots=0"))
             assertEquals(traceId, Json.parseToJsonElement(entries.getValue("manifest.json")).jsonObject.getValue("traceId").jsonPrimitive.content)
             assertEquals("console token=<redacted>", entries.getValue("user-console.log"))
             val process = entries.getValue("process.log")

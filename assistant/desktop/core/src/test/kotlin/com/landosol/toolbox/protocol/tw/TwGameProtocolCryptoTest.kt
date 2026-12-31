@@ -70,6 +70,24 @@ class TwGameProtocolCryptoTest {
         assertTrue(suffix.length == 32 && suffix.all { it in '0'..'9' })
     }
 
+    @Test
+    fun `udid header encoding uses the same expansion layout as short udid`() {
+        val encoded = crypto.encodeUdid(udid)
+
+        assertEquals("0024", encoded.substring(0, 4))
+        assertEquals(4 + 36 * 4 + 32, encoded.length)
+        val body = encoded.substring(4, 4 + 36 * 4)
+        for (i in body.indices) {
+            val ch = body[i]
+            if (i % 4 == 2) assertEquals((udid[i / 4].code + 10).toChar(), ch)
+            else assertEquals('0', ch)
+        }
+        val suffix = encoded.substring(4 + 36 * 4)
+        assertTrue(suffix.length == 32 && suffix.all { it in '0'..'9' })
+        assertNotEquals(crypto.encodeShortUdid("1234567890").substring(0, 4), encoded.substring(0, 4))
+        assertTrue(runCatching { crypto.encodeUdid("  ") }.exceptionOrNull() is IllegalArgumentException)
+    }
+
     private class FixedSecureRandom : SecureRandom() {
         override fun nextInt(bound: Int): Int = 0
     }

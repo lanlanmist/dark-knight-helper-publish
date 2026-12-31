@@ -1,6 +1,9 @@
 package com.landosol.toolbox.labyrinth
 
 import com.landosol.toolbox.account.AccountCaptchaState
+import com.landosol.toolbox.gamedata.ResourcePacks
+import com.landosol.toolbox.labyrinth.config.StrategyLibrary
+import com.landosol.toolbox.labyrinth.config.StrategyProfile
 import com.landosol.toolbox.protocol.bilibili.CaptchaChallenge
 import org.junit.Assert.*
 import org.junit.Test
@@ -23,6 +26,24 @@ class LabyrinthRerollSettingsTest {
         assertEquals(0L, defaults.targetScore)
         assertNull(defaults.validationError())
         assertEquals(14, LabyrinthRerollOptions.guilds.size)
+    }
+
+    @Test
+    fun `persisted tw difficulty stays valid under cn resource pack`() {
+        val previous = ResourcePacks.activeId
+        try {
+            ResourcePacks.activeId = ResourcePacks.CN_BILIBILI
+            val reroll = LabyrinthRerollSettings(difficulty = 7)
+            assertNull(reroll.validationError())
+            StrategyLibrary(
+                activeId = "tw-profile",
+                profiles = listOf(StrategyProfile("tw-profile", "台服策略")),
+                rerolls = mapOf(2L to reroll),
+            ).validate()
+            assertNotNull(LabyrinthRerollSettings(difficulty = LabyrinthRerollOptions.TW_MAX_DIFFICULTY + 1).validationError())
+        } finally {
+            ResourcePacks.activeId = previous
+        }
     }
 
     @Test

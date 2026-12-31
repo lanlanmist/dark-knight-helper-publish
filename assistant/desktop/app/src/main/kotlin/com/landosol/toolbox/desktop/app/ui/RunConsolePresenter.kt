@@ -25,7 +25,7 @@ data class RunConsoleState(val task:LabyrinthUiState=LabyrinthUiState(),val entr
     val batch:LabyrinthBatchCheckpoint?=null,val halt:LabyrinthBatchHaltReason?=null,val overlay:AutomationOverlayPresentation?=null,
     val device:DeviceConnectionState=DeviceConnectionState.Disconnected,val busy:Boolean=false,val starting:Boolean=false,val stopping:Boolean=false)
 data class ReadinessItem(val title:String,val detail:String,val passed:Boolean,val page:String,val warning:Boolean=false)
-data class StopExplanation(val title:String,val reason:String,val advice:String,val destination:String,val action:String,val original:String)
+data class StopExplanation(val title:String,val reason:String,val advice:String,val destination:String,val action:String,val original:String,val success:Boolean=false)
 fun explainStop(halt:LabyrinthBatchHaltReason?,raw:String):StopExplanation {
     if(halt==null) {
         val rules=listOf(
@@ -51,6 +51,10 @@ fun explainStop(halt:LabyrinthBatchHaltReason?,raw:String):StopExplanation {
             listOf("用户停止","任务已手动停止","核对配置和游戏页面后，可再次开始。","Run","返回运行台")
         )
         rules.firstOrNull{raw.contains(it[0])}?.let{return StopExplanation(it[1],it[1],it[2],it[3],it[4],raw)}
+        // 刷开局成功保留路线时任务也会结束并留下消息，这类完成结果不应显示为异常停止。
+        if ("已保留当前开局" in raw && ("刷到" in raw || "已读取并保留现有黎明界路线" in raw)) {
+            return StopExplanation("刷开局完成", raw, "当前开局已保留，可继续执行后续任务。", "Run", "返回运行台", raw, success = true)
+        }
     }
     val routeFailure = "尝试" in raw || "预算" in raw || ("路线" in raw && "上限" in raw)
     val info=when(halt) {

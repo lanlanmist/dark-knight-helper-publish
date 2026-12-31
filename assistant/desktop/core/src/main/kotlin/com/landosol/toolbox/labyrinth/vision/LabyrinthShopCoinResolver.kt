@@ -82,14 +82,19 @@ class LabyrinthShopCoinResolver(
         /** Wallet value right of 「持有阿尔法金币」, widened for 5-digit balances. */
         val COIN_ROI = EntryReferenceRect(1215, 942, 210, 72)
 
-        /** Accepts only a pure digit/separator amount (e.g. 6,685 / 6685 / 12,345). */
+        /**
+         * Accepts only a pure digit/separator amount (e.g. 6,685 / 6685 / 12,345).
+         *
+         * The padded cross-check crops often read the thousands comma as a period
+         * (「7.743」 for 「7,743」); balances are whole numbers, so any period is a separator.
+         */
         fun parseCoinBalance(text: String?): Int? {
             if (text.isNullOrBlank()) return null
             val sb = StringBuilder()
             for (c in text) {
                 when {
                     c in '0'..'9' -> sb.append(c)
-                    c == ',' || c == '\uFF0C' -> {}
+                    c == ',' || c == '\uFF0C' || c == '.' || c == '\uFF0E' -> {}
                     c.isWhitespace() -> {}
                     else -> return null
                 }

@@ -72,7 +72,10 @@ class DiagnosticsRecorderTest {
                 recorder.captureIncident("test incident", bitmap, state, result, presentation, nowMillis = 123L)
                 traceId = "export-trace-456"
                 val entries = export(recorder)
-                assertEquals("traceId=$traceId\n", entries.getValue("summary.txt").decodeToString())
+                val summary = entries.getValue("summary.txt").decodeToString()
+                assertTrue(summary.contains("traceId=$traceId"))
+                assertTrue(summary.contains("incidents=1"))
+                assertTrue(summary.contains("settlementShots=0"))
                 assertEquals(traceId, entries.json("manifest.json").getValue("traceId").jsonPrimitive.content)
                 assertEquals("Authorization: <redacted>\n", entries.getValue("process.log").decodeToString())
                 assertEquals("用户消息 session_key=<redacted>\n", entries.getValue("user-console.log").decodeToString())
@@ -298,6 +301,84 @@ class DiagnosticsRecorderTest {
                 bitmap.recycle()
             }
         }
+    }
+
+    @Test fun settlementResultPageCapturesEnterScoreIntervalAndCapsPerEpisode() {
+        LabyrinthDiagnosticsRecorder(processLogSource = { ByteArray(0) }).use { recorder ->
+            val bitmap = NativeBitmap.create(4, 4)
+            try {
+                val resultObservation = LabyrinthEntryPageObservation(
+                    LabyrinthEntryPageState.RUN_CLEAR_RESULT, 0.95, emptyMap(), LabyrinthAnchorScores(emptyMap()),
+                )
+                val resultPage = LabyrinthEntryFrameResult(resultObservation, emptyList(), 3L)
+                val state = LabyrinthEntryRecognitionSessionState(sessionId = sessionId, frameCount = 1)
+                recordSettlementFrames(recorder, bitmap, state, resultPage, presentation)
+                val entries = export(recorder)
+                val keys = entries.keys.filter { it.startsWith("settlement/") }.toSet()
+                assertEquals(
+                    setOf(
+                        "settlement/001_result_enter.png", "settlement/001_result_enter.json",
+                        "settlement/002_result_score_12345.png", "settlement/002_result_score_12345.json",
+                        "settlement/003_result_interval.png", "settlement/003_result_interval.json",
+                        "settlement/004_result_interval.png", "settlement/004_result_interval.json",
+                        "settlement/005_result_interval.png", "settlement/005_result_interval.json",
+                        "settlement/006_result_interval.png", "settlement/006_result_interval.json",
+                        "settlement/007_result_enter.png", "settlement/007_result_enter.json",
+                    ),
+                    keys,
+                )
+                val scoreJson = entries.json("settlement/002_result_score_12345.json")
+                assertEquals("result_score_12345", scoreJson.getValue("settlementReason").jsonPrimitive.content)
+                assertEquals(12345L, scoreJson.getValue("runResultScore").jsonPrimitive.long)
+                assertEquals(2L, scoreJson.getValue("settlementShotIndex").jsonPrimitive.long)
+                assertEquals("RUN_CLEAR_RESULT", scoreJson.getValue("page").jsonPrimitive.content)
+                val png = ImageIO.read(entries.getValue("settlement/002_result_score_12345.png").inputStream())
+                assertEquals(4, png.width)
+                assertEquals(4, png.height)
+                assertEquals(7, recorder.settlementShotCount())
+                assertEquals(7L, entries.json("manifest.json").getValue("settlementShotCount").jsonPrimitive.long)
+                // Ring retains only the newest ten shots across later visits.
+                val other = LabyrinthEntryFrameResult(observation, emptyList(), 4L)
+                repeat(5) { i ->
+                    recorder.publish(bitmap, state, other, presentation, nowMillis = 40_000L + i * 10L)
+                    recorder.publish(bitmap, state, resultPage, presentation, nowMillis = 41_000L + i * 10_000L)
+                }
+                assertEquals(10, recorder.settlementShotCount())
+            } finally {
+                bitmap.recycle()
+            }
+        }
+    }
+
+    private fun recordSettlementFrames(
+        recorder: LabyrinthDiagnosticsRecorder,
+        bitmap: NativeBitmap,
+        state: LabyrinthEntryRecognitionSessionState,
+        resultPage: LabyrinthEntryFrameResult,
+        presentation: AutomationOverlayPresentation,
+    ) {
+        // Enter captures the first frame; a sub-interval duplicate does not.
+        recorder.publish(bitmap, state, resultPage, presentation, nowMillis = 1_000L)
+        assertEquals(1, recorder.settlementShotCount())
+        recorder.publish(bitmap, state, resultPage, presentation, nowMillis = 1_100L)
+        assertEquals(1, recorder.settlementShotCount())
+        // A recognized score change captures immediately.
+        recorder.publish(bitmap, state, resultPage.copy(runResultScore = 12345L), presentation, nowMillis = 1_200L)
+        assertEquals(2, recorder.settlementShotCount())
+        // Same score beyond the throttle interval captures an interval sample.
+        recorder.publish(bitmap, state, resultPage.copy(runResultScore = 12345L), presentation, nowMillis = 3_000L)
+        assertEquals(3, recorder.settlementShotCount())
+        // More interval frames within the same visit stop at the per-episode cap.
+        for (i in 1..8) {
+            recorder.publish(bitmap, state, resultPage.copy(runResultScore = 12345L), presentation, nowMillis = 3_000L + i * 2_000L)
+        }
+        assertEquals(6, recorder.settlementShotCount())
+        // Leaving the result page does not capture; returning starts a fresh episode.
+        val other = LabyrinthEntryFrameResult(observation, emptyList(), 4L)
+        recorder.publish(bitmap, state, other, presentation, nowMillis = 30_000L)
+        assertEquals(6, recorder.settlementShotCount())
+        recorder.publish(bitmap, state, resultPage, presentation, nowMillis = 31_000L)
+        assertEquals(7, recorder.settlementShotCount())
     }
 
     private fun Map<String, ByteArray>.json(name: String): JsonObject = Json.parseToJsonElement(getValue(name).decodeToString()).jsonObject

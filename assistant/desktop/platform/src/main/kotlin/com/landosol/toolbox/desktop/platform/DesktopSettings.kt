@@ -2,7 +2,7 @@ package com.landosol.toolbox.desktop.platform
 
 import kotlinx.serialization.Serializable
 
-@Serializable enum class NetworkMode { SYSTEM, DIRECT }
+@Serializable enum class NetworkMode { SYSTEM, DIRECT, MANUAL }
 @Serializable enum class CloseBehavior { ASK, MINIMIZE, STOP_AND_EXIT }
 @Serializable enum class PreferredTouchMode { MAATOUCH, COMPATIBILITY }
 @Serializable enum class UpdateSource(val label: String) {
@@ -30,6 +30,8 @@ import kotlinx.serialization.Serializable
     val includePrereleaseUpdates: Boolean = false,
     val updateSource: UpdateSource = UpdateSource.AUTO,
     val ignoredUpdateVersion: String = "",
+    val proxyHost: String = "",
+    val proxyPort: Int? = null,
 )
 
 @Serializable enum class DesktopThemeMode(val label: String) { SYSTEM("跟随系统"), LIGHT("Light Modern"), DARK("Dark Modern") }

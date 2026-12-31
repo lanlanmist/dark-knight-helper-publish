@@ -312,7 +312,7 @@ fun SharedRunTabsApp(
                                     ) {
                                         Box(retainedViewport(visible)) {
                                             when (target) {
-                                                Page.Accounts -> AccountsPage(global, bindings, shared = true)
+                                                Page.Accounts -> AccountsPage(global, bindings, shared = true, extractDevice = selected?.let { views[it.id]?.second })
                                                 Page.Strategies -> StrategiesPage(global)
                                                 Page.Devices -> SharedDeviceManager(global, devices, deviceCallbacks, ::openRun, views.mapValues { it.value.second })
                                                 Page.Records -> RecordsPage(

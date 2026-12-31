@@ -109,6 +109,30 @@ class LabyrinthNodeViewportScannerTest {
     }
 
     @Test
+    fun `target-driven direction reversals stop after one backtrack instead of ping-ponging`() {
+        // Live 2026-12-25: the target column projected to x=940 (just left of frame centre 960)
+        // while the other viewport projected it to x=1370. A 432px swipe straddled the centre
+        // threshold, so the scanner chose BACKWARD, FORWARD, BACKWARD, FORWARD forever between
+        // the same two already scanned viewports.
+        val scanner = LabyrinthNodeViewportScanner()
+        val anchorAt = { left: Int -> match(mapping(blockId = 20203, logicalColumn = 2, left = left)) }
+        scanner.observe(2, "viewport-a", 1920, 1080, anchorAt(800))
+        val first = requireNotNull(scanner.plan(targetBlockId = 20202, targetLogicalColumn = 2))
+        assertEquals(LabyrinthMapScanDirection.BACKWARD, first.direction)
+
+        scanner.recordSwipe(first.direction, "viewport-a")
+        scanner.observe(2, "viewport-b", 1920, 1080, anchorAt(1230))
+        val second = requireNotNull(scanner.plan(targetBlockId = 20202, targetLogicalColumn = 2))
+        assertEquals(LabyrinthMapScanDirection.FORWARD, second.direction)
+
+        scanner.recordSwipe(second.direction, "viewport-b")
+        // Back at the first viewport (same camera region, only the animated signature differs).
+        scanner.observe(2, "viewport-a-again", 1920, 1080, anchorAt(800))
+        assertNull(scanner.plan(targetBlockId = 20202, targetLogicalColumn = 2))
+        assertEquals("viewport-oscillation-without-progress", scanner.exhaustionReason())
+    }
+
+    @Test
     fun `reliable geometry keeps an on-screen target still and only scans off-screen columns`() {
         val scanner = LabyrinthNodeViewportScanner()
         scanner.observe(

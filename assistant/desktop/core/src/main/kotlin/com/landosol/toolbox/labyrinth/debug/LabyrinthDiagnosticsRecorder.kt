@@ -16,6 +16,7 @@ import com.landosol.toolbox.labyrinth.kernel.KernelEvent
 import com.landosol.toolbox.labyrinth.kernel.KernelEventLog
 import com.landosol.toolbox.labyrinth.vision.EntryPixelRect
 import com.landosol.toolbox.labyrinth.vision.LabyrinthEntryFrameResult
+import com.landosol.toolbox.labyrinth.vision.LabyrinthEntryPageState
 import com.landosol.toolbox.labyrinth.vision.LabyrinthFastFrameObservation
 import com.landosol.toolbox.labyrinth.vision.LabyrinthShopCategoryState
 import com.landosol.toolbox.vision.NativeBitmap
@@ -47,10 +48,15 @@ class LabyrinthDiagnosticsRecorder(
         val totalBytes: Long get() = png.size.toLong() + json.size
     }
 
+    private data class SettlementShotEntry(val sequence: Long, val slug: String, val png: ByteArray, val json: ByteArray) {
+        val totalBytes: Long get() = png.size.toLong() + json.size
+    }
+
     private data class ExportSnapshot(
         val states: List<String>,
         val fastStates: List<String>,
         val incidents: List<IncidentEntry>,
+        val settlementShots: List<SettlementShotEntry>,
         val kernelSource: KernelEventLog?,
     )
 
@@ -61,8 +67,17 @@ class LabyrinthDiagnosticsRecorder(
     private val recentStates = ArrayDeque<String>()
     private val recentFastStates = ArrayDeque<String>()
     private val recentIncidents = ArrayDeque<IncidentEntry>()
+    private val recentSettlementShots = ArrayDeque<SettlementShotEntry>()
     private var incidentSequence = 0L
     private var incidentTotalBytes = 0L
+    private var settlementShotSequence = 0L
+    private var settlementShotTotalBytes = 0L
+    private var settlementInResultPage = false
+    private var settlementEpisodeKey: String? = null
+    private var settlementEpisodeShots = 0
+    private var settlementEpisodeStartedAt = Long.MIN_VALUE
+    private var settlementLastShotAt = Long.MIN_VALUE
+    private var settlementLastScore: Long? = null
     private var lastAutoIncidentKey: String? = null
     private var lastAutoIncidentAt = Long.MIN_VALUE
     private var lastExplicitIncidentAt = Long.MIN_VALUE
@@ -77,6 +92,8 @@ class LabyrinthDiagnosticsRecorder(
     }
 
     fun incidentCount(): Int = synchronized(lock) { recentIncidents.size }
+
+    fun settlementShotCount(): Int = synchronized(lock) { recentSettlementShots.size }
 
     fun publishFastFrame(
         observation: LabyrinthFastFrameObservation,
@@ -173,6 +190,7 @@ class LabyrinthDiagnosticsRecorder(
             }
             if (shouldCapture) storeIncident(reasonLabel, bitmap, json, nowMillis)
         }
+        maybeCaptureSettlementShot(bitmap, state, result, json, nowMillis)
         synchronized(lock) {
             if (closed) return
             recentStates.addLast(JsonObject(json + ("incidentCount" to JsonPrimitive(recentIncidents.size))).toString())
@@ -241,6 +259,110 @@ class LabyrinthDiagnosticsRecorder(
         }
     }
 
+    /**
+     * Captures a small ring of full-frame result-page screenshots for debugging score recognition.
+     *
+     * Only RUN_CLEAR_RESULT frames are encoded: the first frame of a visit, every score change and
+     * a throttled interval sample, capped per visit so a long count-up cannot flood the ring. The
+     * main frame path never encodes PNGs outside the result page.
+     */
+    private fun maybeCaptureSettlementShot(
+        bitmap: NativeBitmap,
+        state: LabyrinthEntryRecognitionSessionState,
+        result: LabyrinthEntryFrameResult,
+        snapshot: JsonObject,
+        nowMillis: Long,
+    ) {
+        val isResultPage = result.observation.state == LabyrinthEntryPageState.RUN_CLEAR_RESULT
+        val decision = synchronized(lock) {
+            if (closed) return
+            if (!isResultPage) {
+                if (settlementInResultPage) {
+                    AppLogger.i(LOG_TAG, "settlement-shot episode-end key=${settlementEpisodeKey.orEmpty()} shots=$settlementEpisodeShots")
+                    settlementInResultPage = false
+                    settlementEpisodeKey = null
+                    settlementEpisodeShots = 0
+                    settlementEpisodeStartedAt = Long.MIN_VALUE
+                    settlementLastShotAt = Long.MIN_VALUE
+                    settlementLastScore = null
+                }
+                return
+            }
+            val key = state.runId?.let { "run:$it" }
+                ?: state.sessionId?.let { "session:${it.value}" }
+                ?: "unknown"
+            val score = result.runResultScore
+            val newEpisode = !settlementInResultPage || settlementEpisodeKey != key
+            if (newEpisode) {
+                settlementInResultPage = true
+                settlementEpisodeKey = key
+                settlementEpisodeShots = 0
+                settlementEpisodeStartedAt = nowMillis
+                settlementLastShotAt = Long.MIN_VALUE
+                settlementLastScore = null
+            }
+            val reason = when {
+                newEpisode -> "result_enter"
+                score != settlementLastScore -> if (score != null) "result_score_$score" else "result_score_cleared"
+                nowMillis - settlementLastShotAt >= SETTLEMENT_SHOT_INTERVAL_MILLIS -> "result_interval"
+                else -> null
+            } ?: return
+            if (settlementEpisodeShots >= MAX_SETTLEMENT_SHOTS_PER_EPISODE) return
+            settlementEpisodeShots++
+            settlementLastShotAt = nowMillis
+            settlementLastScore = score
+            Triple(reason, settlementEpisodeShots, nowMillis - settlementEpisodeStartedAt)
+        }
+        storeSettlementShot(decision.first, decision.second, decision.third, bitmap, snapshot, nowMillis)
+    }
+
+    private fun storeSettlementShot(
+        reason: String,
+        shotIndex: Int,
+        elapsedMillis: Long,
+        bitmap: NativeBitmap,
+        snapshot: JsonObject,
+        nowMillis: Long,
+    ) {
+        try {
+            val png = ByteArrayOutputStream().use { output ->
+                check(bitmap.compress(NativeBitmap.CompressFormat.PNG, 100, output)) { "PNG encoder unavailable" }
+                output.toByteArray()
+            }
+            val meta = buildJsonObject {
+                snapshot.forEach { (key, value) -> put(key, value) }
+                put("settlementReason", reason)
+                put("settlementShotIndex", shotIndex)
+                put("settlementElapsedMillis", elapsedMillis)
+                put("settlementCapturedAtMillis", nowMillis)
+            }
+            val json = LogRedactor.redactJson(meta).toString().encodeToByteArray()
+            if (png.size.toLong() + json.size > MAX_SETTLEMENT_SHOT_BYTES) return
+            val slug = reason.lowercase(Locale.US)
+                .replace(Regex("[^a-z0-9_-]+"), "_")
+                .trim('_')
+                .ifEmpty { "result" }
+                .take(40)
+            synchronized(lock) {
+                if (closed) return
+                val entry = SettlementShotEntry(++settlementShotSequence, slug, png, json)
+                recentSettlementShots.addLast(entry)
+                settlementShotTotalBytes += entry.totalBytes
+                while (recentSettlementShots.size > MAX_SETTLEMENT_SHOT_COUNT ||
+                    settlementShotTotalBytes > MAX_SETTLEMENT_SHOT_BYTES
+                ) {
+                    settlementShotTotalBytes -= recentSettlementShots.removeFirst().totalBytes
+                }
+            }
+            AppLogger.i(
+                LOG_TAG,
+                "settlement-shot saved reason=$reason index=$shotIndex elapsedMs=$elapsedMillis pngBytes=${png.size} total=${settlementShotCount()}",
+            )
+        } catch (failure: Exception) {
+            AppLogger.w(LOG_TAG, "settlement screenshot capture failed", failure)
+        }
+    }
+
     private fun detectAutoIncidentReason(
         state: LabyrinthEntryRecognitionSessionState,
         result: LabyrinthEntryFrameResult,
@@ -283,10 +405,17 @@ class LabyrinthDiagnosticsRecorder(
 
     fun exportDiagnosticZip(): ByteArray {
         val snapshot = synchronized(lock) {
-            ExportSnapshot(recentStates.toList(), recentFastStates.toList(), recentIncidents.toList(), kernelSource)
+            ExportSnapshot(
+                recentStates.toList(), recentFastStates.toList(), recentIncidents.toList(),
+                recentSettlementShots.toList(), kernelSource,
+            )
         }
         val traceId = currentTraceId()
-        val manifest = buildJsonObject { put("traceId", traceId) }
+        val manifest = buildJsonObject {
+            put("traceId", traceId)
+            put("incidentCount", snapshot.incidents.size)
+            put("settlementShotCount", snapshot.settlementShots.size)
+        }
         val latest = buildJsonObject {
             val detailed = snapshot.states.lastOrNull()
             if (detailed != null) {
@@ -317,7 +446,10 @@ class LabyrinthDiagnosticsRecorder(
             }
 
             textEntry("manifest.json", manifest.toString())
-            textEntry("summary.txt", "traceId=${traceId.orEmpty()}\n")
+            textEntry(
+                "summary.txt",
+                "traceId=${traceId.orEmpty()}\nincidents=${snapshot.incidents.size}\nsettlementShots=${snapshot.settlementShots.size}\n",
+            )
             textEntry("latest-snapshot.json", LogRedactor.redactJson(latest).toString())
             historyEntry("state-history.jsonl", snapshot.states.asSequence())
             historyEntry("fast/history.ndjson", snapshot.fastStates.asSequence())
@@ -341,6 +473,11 @@ class LabyrinthDiagnosticsRecorder(
                 entry("$prefix.png", incident.png)
                 entry("$prefix.json", incident.json)
             }
+            snapshot.settlementShots.forEach { shot ->
+                val prefix = "settlement/%03d_%s".format(Locale.US, shot.sequence, shot.slug)
+                entry("$prefix.png", shot.png)
+                entry("$prefix.json", shot.json)
+            }
         }
         return bytes.toByteArray()
     }
@@ -356,7 +493,13 @@ class LabyrinthDiagnosticsRecorder(
         recentStates.clear()
         recentFastStates.clear()
         recentIncidents.clear()
+        recentSettlementShots.clear()
         incidentTotalBytes = 0L
+        settlementShotTotalBytes = 0L
+        settlementInResultPage = false
+        settlementEpisodeKey = null
+        settlementEpisodeShots = 0
+        settlementLastScore = null
         lastAutoIncidentKey = null
     }
 
@@ -447,6 +590,7 @@ class LabyrinthDiagnosticsRecorder(
         put("page", result.observation.state.name)
         put("pageConfidence", result.observation.confidence)
         put("pageReason", result.observation.reason)
+        put("runResultScore", result.runResultScore)
         fun rectJson(rect: EntryPixelRect?): JsonElement = rect?.let {
             buildJsonObject {
                 put("left", it.left)
@@ -924,6 +1068,7 @@ class LabyrinthDiagnosticsRecorder(
             } ?: JsonNull,
         )
         put("incidentCount", incidentCount())
+        put("settlementShotCount", settlementShotCount())
         put("ocrHealth", ocrHealthSource?.let { source ->
             runCatching { source().toDiagnosticJson() }.getOrNull()
         } ?: JsonNull)
@@ -954,6 +1099,10 @@ class LabyrinthDiagnosticsRecorder(
         const val MAX_INCIDENT_COUNT = 10
         const val MAX_INCIDENT_BYTES = 30L * 1024 * 1024
         const val INCIDENT_COOLDOWN_MILLIS = 5_000L
+        const val MAX_SETTLEMENT_SHOT_COUNT = 10
+        const val MAX_SETTLEMENT_SHOTS_PER_EPISODE = 6
+        const val MAX_SETTLEMENT_SHOT_BYTES = 24L * 1024 * 1024
+        const val SETTLEMENT_SHOT_INTERVAL_MILLIS = 1_500L
         val DYNAMIC_NUMBER_PATTERN = Regex("\\d+")
         val STALL_NO_PROGRESS_PATTERN = Regex("连续\\d+秒无进展")
         val ACTION_NO_RETURN_PATTERN = Regex("超过\\d+秒未返回")

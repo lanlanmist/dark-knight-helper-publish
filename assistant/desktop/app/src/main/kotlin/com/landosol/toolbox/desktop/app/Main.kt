@@ -34,6 +34,8 @@ import kotlin.system.exitProcess
 @OptIn(FlowPreview::class)
 fun main(args: Array<String>) {
     System.setProperty("java.net.useSystemProxies", "true")
+    // 必须在任何网络请求之前装上：避免系统 HTTP 代理被 JDK 映射成 SOCKS 而劫持 socket://（含本地 RPC 与 OkHttp）。
+    installHttpOnlySystemProxyGuard()
     // Both the supervisor and each worker JVM enter here; the worker inherits the env var
     // from the supervisor process, so one setting selects the pack for the whole app.
     val configuredPack = System.getenv(ResourcePacks.PACK_ENV)?.trim().orEmpty()

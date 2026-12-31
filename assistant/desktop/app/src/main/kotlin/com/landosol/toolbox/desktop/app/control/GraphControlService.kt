@@ -15,6 +15,7 @@ import com.landosol.toolbox.desktop.shared.CaptchaSession
 import com.landosol.toolbox.labyrinth.*
 import com.landosol.toolbox.labyrinth.batch.*
 import com.landosol.toolbox.protocol.bilibili.GameServer
+import com.landosol.toolbox.protocol.tw.TwAccountLoginResult
 import com.landosol.toolbox.protocol.tw.TwExtractionOutcome
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
@@ -111,7 +112,7 @@ class GraphControlService(
             put("console", cachedModel("console", console))
             put("settings", cachedModel("settings", graph.settings.state.value))
             put("preferences", cachedModel("preferences", graph.ux.preferences.state.value))
-            put("accounts", cached("accounts", accounts) { model(accounts.copy(editor = accounts.editor?.copy(password = "", twUdid = "", twViewerId = "", twShortUdid = ""))) })
+            put("accounts", cached("accounts", accounts) { model(accounts.copy(editor = accounts.editor?.sanitizedDraft())) })
             put("strategy", cachedModel("strategy", graph.labyrinthStrategySettings.state.value))
             put("globalRules", cachedModel("globalRules", graph.labyrinthStrategySettings.globalRules.value))
             if (graph.sharedData == null) put("strategyLibrary", cachedModel("strategyLibrary", graph.labyrinthStrategySettings.library.value))
@@ -138,6 +139,7 @@ class GraphControlService(
             put("logTotal", graph.log.lines.value.size)
             put("dataDirectory", graph.dataDirectory.toString())
             put("incidentCount", graph.incidentCount)
+            put("settlementShotCount", graph.settlementShotCount)
             put("preview", preview)
             put("notices", cachedModel("notices", graph.notices.value))
             put("binding", binding)
@@ -250,7 +252,7 @@ class GraphControlService(
                 val id = args.long("id")
                 accountOperation({ graph.accounts.openEditAccount(id) }) { it.editor?.id == id }
                 return buildJsonObject {
-                    put("editor", model(graph.accounts.uiState.value.editor?.copy(password = "", twUdid = "", twViewerId = "", twShortUdid = "")))
+                    put("editor", model(graph.accounts.uiState.value.editor?.sanitizedDraft()))
                 }
             }
             ControlOps.ACCOUNT_SAVE -> saveAccount(decode(args.required("editor")))
@@ -301,6 +303,27 @@ class GraphControlService(
                         put("message", "台服三要素提取并验证通过（第 ${outcome.attempts} 次尝试，扫描 ${formatScannedBytes(outcome.scannedBytes)}），已填入草稿，请核对后保存账号")
                     }
                     is TwExtractionOutcome.Failure -> error(outcome.message)
+                }
+            }
+            ControlOps.ACCOUNT_TW_LOGIN -> {
+                requireIdle()
+                val result = withContext(Dispatchers.IO) {
+                    graph.loginTwAccount(args.requiredString("viewerId"), args.requiredString("password"))
+                }
+                when (result) {
+                    is TwAccountLoginResult.Success -> return buildJsonObject {
+                        put("twUdid", result.credentials.udid)
+                        put("twViewerId", result.credentials.viewerId)
+                        put("twShortUdid", result.credentials.shortUdid)
+                        put(
+                            "message",
+                            "台服账号登录成功（${result.profile.userName} · 等级 ${result.profile.teamLevel}），三要素已填入草稿，请点击“保存账号”",
+                        )
+                    }
+                    is TwAccountLoginResult.Rejected -> error(result.message)
+                    is TwAccountLoginResult.Maintenance -> error(result.message)
+                    is TwAccountLoginResult.NetworkFailure -> error(result.message)
+                    is TwAccountLoginResult.ProtocolFailure -> error(result.message)
                 }
             }
             ControlOps.STRATEGY_SAVE -> graph.labyrinthStrategySettings.save(decode(args.required("value")))
@@ -408,9 +431,18 @@ class GraphControlService(
             }
             ControlOps.UPDATE_CHECK -> graph.requestAppUpdateCheck(manual = true)
             ControlOps.NETWORK_TEST -> return message(withContext(Dispatchers.IO) {
-                OkHttpClient.Builder().callTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build()
-                    .newCall(Request.Builder().url("https://line1-sdk-center-login-sh.biligame.net/").head().build())
-                    .execute().use { "SDK 主机可连接（HTTP ${it.code}）" }
+                val client = OkHttpClient.Builder().callTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build()
+                fun probe(label: String, url: String): String = try {
+                    client.newCall(Request.Builder().url(url).get().build()).execute().use { "$label 可连接（HTTP ${it.code}）" }
+                } catch (failure: java.io.IOException) {
+                    val detail = failure.message.orEmpty().replace('\n', ' ').take(120)
+                    "$label 不可连接：${failure.javaClass.simpleName}${if (detail.isBlank()) "" else "：$detail"}"
+                }
+                // 台服协议任务需要能访问 api-pc.so-net.tw；与 B 服 SDK 主机分开探测，沿用「跟随系统代理/直连/自定义代理」的网络模式。
+                listOf(
+                    probe("SDK 主机", "https://line1-sdk-center-login-sh.biligame.net/"),
+                    probe("台服 API", "https://api-pc.so-net.tw/"),
+                ).joinToString("\n")
             })
             ControlOps.ENCRYPTION_TEST -> return message(withContext(Dispatchers.IO) {
                 val fixture = "desktop-self-check".toByteArray(); val entropy = "fixture".toByteArray()
@@ -791,6 +823,10 @@ class GraphControlService(
     private fun JsonObject.string(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull
     private fun JsonObject.long(name: String): Long = (this[name] as? JsonPrimitive)?.longOrNull ?: error("参数无效：$name")
     private fun JsonObject.boolean(name: String, default: Boolean = false): Boolean = (this[name] as? JsonPrimitive)?.booleanOrNull ?: default
+
+    /** 账号草稿快照 / 回包不回显任何凭据原文（密码、台服三要素、引继输入）。 */
+    private fun com.landosol.toolbox.account.AccountEditorState.sanitizedDraft() =
+        copy(password = "", twUdid = "", twViewerId = "", twShortUdid = "", twLoginViewerId = "", twLoginPassword = "")
 
     private companion object {
         val GLOBAL_EDITS = setOf(ControlOps.ACCOUNT_NEW, ControlOps.ACCOUNT_EDIT, ControlOps.ACCOUNT_SAVE,

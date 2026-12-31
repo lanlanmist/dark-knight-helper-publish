@@ -83,6 +83,12 @@ class LabyrinthNodeViewportScanner {
     private var activeTargetBlockId: Long? = null
     private var pendingSwipe: PendingSwipe? = null
     private var lastDirection: LabyrinthMapScanDirection? = null
+    /**
+     * Target-driven direction reversals since the last new viewport region. Swiping back over an
+     * already scanned viewport cannot reveal the target; the bound turns a back-and-forth loop
+     * into local recovery instead of dragging forever (live 2026-12-25: 860 <-> 1292 px).
+     */
+    private var reversalsWithoutProgress = 0
     private var consecutiveInferredGeometryFrames: Int = 0
     private val snapshots = linkedMapOf<SnapshotKey, ObservedSnapshot>()
     private val globalNodesByBlockId = linkedMapOf<Long, MutableList<LabyrinthGlobalNodeCoordinate>>()
@@ -271,6 +277,7 @@ class LabyrinthNodeViewportScanner {
         val key = SnapshotKey(viewportSignature, geometryReliable)
         val replaced = if (key in snapshots) key else snapshots.entries.reversed()
             .firstOrNull { it.value.snapshot.sameRegionAs(snapshot, mergeDistance) }?.key
+        if (replaced == null) reversalsWithoutProgress = 0
         replaced?.let(snapshots::remove)
         snapshots[key] = ObservedSnapshot(snapshot, ++observationSequence)
         if (snapshots.size > MAX_SNAPSHOTS) {
@@ -330,6 +337,13 @@ class LabyrinthNodeViewportScanner {
             opposite !in reachedBoundaries && (uncertainSwipes[opposite] ?: 0) < MAX_UNCERTAIN_SWIPES_PER_DIRECTION -> opposite
             else -> return null
         }
+        // A boundary/probe fallback reversal is expected, but flipping back toward the target over
+        // a viewport that was already scanned only oscillates the camera between two segments.
+        // Allow one bounded reversal, then let the caller switch to local recovery.
+        if (selected == preferred && lastDirection != null && selected != lastDirection) {
+            reversalsWithoutProgress++
+            if (reversalsWithoutProgress > MAX_REVERSALS_WITHOUT_PROGRESS) return null
+        }
         val reason = buildString {
             append(if (selected == preferred) "target-global-column" else "reverse-after-boundary-or-probe-limit")
             append(" targetColumn=").append(targetLogicalColumn)
@@ -356,10 +370,10 @@ class LabyrinthNodeViewportScanner {
     /** Signature of the most recently observed viewport; the key [recordSwipe] should be given. */
     fun currentSignature(): String = currentSnapshot?.signature.orEmpty()
 
-    fun exhaustionReason(): String = if (uncertainSwipes.values.any { it >= MAX_UNCERTAIN_SWIPES_PER_DIRECTION }) {
-        "map-motion-probes-exhausted"
-    } else {
-        "both-map-boundaries-scanned"
+    fun exhaustionReason(): String = when {
+        uncertainSwipes.values.any { it >= MAX_UNCERTAIN_SWIPES_PER_DIRECTION } -> "map-motion-probes-exhausted"
+        reversalsWithoutProgress > MAX_REVERSALS_WITHOUT_PROGRESS -> "viewport-oscillation-without-progress"
+        else -> "both-map-boundaries-scanned"
     }
 
     /**
@@ -394,7 +408,8 @@ class LabyrinthNodeViewportScanner {
         val current = currentSnapshot
         return "segments=${snapshots.size} globalNodes=${globalNodesByBlockId.size} " +
             "targetSegments=$targetSegments boundaries=[$boundaries] " +
-            "uncertainSwipes=$uncertainSwipes geometryReliable=${current?.geometryReliable ?: false} " +
+            "uncertainSwipes=$uncertainSwipes reversals=$reversalsWithoutProgress " +
+            "geometryReliable=${current?.geometryReliable ?: false} " +
             "geometryInferred=${current?.geometryInferred ?: false} " +
             "spacingResidual=${current?.columnSpacingResidual?.let { "%.1f".format(it) } ?: "n/a"}"
     }
@@ -483,6 +498,7 @@ class LabyrinthNodeViewportScanner {
         lastDirection = null
         reachedBoundaries.clear()
         uncertainSwipes.clear()
+        reversalsWithoutProgress = 0
         boundarySignatures.values.forEach { it.clear() }
     }
 
@@ -513,6 +529,8 @@ class LabyrinthNodeViewportScanner {
         const val MAX_CONSECUTIVE_INFERRED_GEOMETRY_FRAMES = 3
         const val MAX_UNCERTAIN_OBSERVATIONS = 6
         const val MAX_UNCERTAIN_SWIPES_PER_DIRECTION = 2
+        /** Target-driven reversals allowed before an already scanned pair of viewports is broken. */
+        const val MAX_REVERSALS_WITHOUT_PROGRESS = 1
     }
 }
 

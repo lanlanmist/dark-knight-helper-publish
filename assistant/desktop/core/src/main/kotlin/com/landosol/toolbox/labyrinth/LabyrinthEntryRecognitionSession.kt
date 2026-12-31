@@ -898,6 +898,10 @@ class LabyrinthEntryRecognitionSession(
     private val actionInFlight = AtomicBoolean(false)
     private val stopRequested = AtomicBoolean(false)
     private var runScoreCollector = LabyrinthRunScoreCollector()
+    private var loggedRunResultPage = false
+    private var loggedRunResultPageSince = Long.MIN_VALUE
+    private var loggedRunResultScore: Long? = null
+    private var loggedCollectorScore: Long? = null
     private var runStartedAt = 0L
 
     /**
@@ -1938,6 +1942,7 @@ class LabyrinthEntryRecognitionSession(
         resetExEncounter()
         resetEffectiveCharacterScan()
         runScoreCollector = LabyrinthRunScoreCollector()
+        resetRunResultScoreLog()
         terminalIncidentCaptured.set(false)
         currentFrameTriggeredStop = false
         activeFrameContext = null
@@ -2820,6 +2825,7 @@ class LabyrinthEntryRecognitionSession(
         // Statistics never take ownership from the original settlement flow.
         if (!current.dryRun) {
             runScoreCollector.observe(pageState, result.runResultScore, timestampMillis)
+            logRunResultScoreProgress(pageState, result.runResultScore, timestampMillis)
         }
         if (pageState != LabyrinthEntryPageState.CHARACTER_JOINED) joinedPopup.reset()
         if (entryPhaseComplete &&
@@ -6882,7 +6888,10 @@ class LabyrinthEntryRecognitionSession(
         val from = if (up) bottom else top
         val to = if (up) top else bottom
         val end = from + (to - from) * ratio.coerceIn(0.15f, 1f)
-        return AutomationAction.Swipe(ScreenPoint(x, from), ScreenPoint(x, end), SHOP_SCROLL_DURATION_MILLIS)
+        return AutomationAction.Swipe(
+            ScreenPoint(x, from), ScreenPoint(x, end), SHOP_SCROLL_DURATION_MILLIS,
+            holdMillis = SHOP_SWIPE_HOLD_MILLIS,
+        )
     }
 
     private fun consumeShopScanStep(
@@ -6903,10 +6912,11 @@ class LabyrinthEntryRecognitionSession(
             else -> return
         }
         val alignment = step is LabyrinthShopScanController.Step.Reposition
+        val seek = step is LabyrinthShopScanController.Step.Swipe && step.seek
         val ratio = (step as? LabyrinthShopScanController.Step.Reposition)?.ratio ?: 1f
         val swipe = shopSwipeAction(width, height, up, ratio = ratio) ?: return
         if (!beginGuardedAction()) return
-        val permit = shopScan.submitSwipe(up, shop, clock(), alignment)
+        val permit = shopScan.submitSwipe(up, shop, clock(), alignment = alignment, seek = seek)
         launchKernelInput(permit, onSuppressed = { shopScan.swipeNotExecuted(permit) }) {
             try {
                 val outcome = actionExecutor?.let { executeBalancedAction(it, sessionId, swipe) }
@@ -6922,6 +6932,7 @@ class LabyrinthEntryRecognitionSession(
                         resetPostEntryStall()
                         val label = when {
                             alignment -> "商店微调：对齐完整可见商品"
+                            seek -> if (up) "商店定位商品：向上翻页" else "商店定位商品：向下翻页"
                             up -> "商店翻页：上滑查看下方商品"
                             else -> "商店翻页：下滑回顶部复扫"
                         }
@@ -7911,7 +7922,7 @@ class LabyrinthEntryRecognitionSession(
         val previousStage = postBossStage
         restoreSettlementProgress()
         val settlement = settlementDomain.onPageObserved(pageState, postEntryStableFrames, postEntryStableSince, timestampMillis,
-            eventDomain.currentFrame)
+            eventDomain.currentFrame, result.runResultScore)
         mirrorSettlementProgress()
         if (previousStage != postBossStage) {
             nodeLog("post-boss-stage ${previousStage.name} -> ${postBossStage.name} on ${pageState.name}")
@@ -10580,6 +10591,45 @@ class LabyrinthEntryRecognitionSession(
         mirrorSettlementProgress()
     }
 
+    private fun resetRunResultScoreLog() {
+        loggedRunResultPage = false
+        loggedRunResultPageSince = Long.MIN_VALUE
+        loggedRunResultScore = null
+        loggedCollectorScore = null
+    }
+
+    private fun logRunResultScoreProgress(page: LabyrinthEntryPageState, score: Long?, timestampMillis: Long) {
+        if (page == LabyrinthEntryPageState.RUN_CLEAR_RESULT) {
+            if (!loggedRunResultPage) {
+                loggedRunResultPage = true
+                loggedRunResultPageSince = timestampMillis
+                loggedRunResultScore = null
+                nodeLog("run-result-page enter score=${score ?: "unread"}")
+            }
+            if (score != loggedRunResultScore) {
+                loggedRunResultScore = score
+                nodeLog(
+                    "run-result-page score=${score ?: "unread"} " +
+                        "elapsed=${timestampMillis - loggedRunResultPageSince}ms " +
+                        "collector=${runScoreCollector.score ?: "unread"}",
+                )
+            }
+        } else if (loggedRunResultPage) {
+            nodeLog(
+                "run-result-page leave next=${page.name} dwell=${timestampMillis - loggedRunResultPageSince}ms " +
+                    "lastScore=${loggedRunResultScore ?: "unread"} collector=${runScoreCollector.score ?: "unread"}",
+            )
+            loggedRunResultPage = false
+            loggedRunResultPageSince = Long.MIN_VALUE
+            loggedRunResultScore = null
+        }
+        val collected = runScoreCollector.score
+        if (collected != null && collected != loggedCollectorScore) {
+            loggedCollectorScore = collected
+            nodeLog("run-result-score confirmed=$collected")
+        }
+    }
+
     /** Only closing the final item popup and observing the idle maze home completes a run. */
     private fun markRunCleared(sessionId: AutomationSessionId) {
         if (activeSessionId != sessionId) return
@@ -10592,9 +10642,16 @@ class LabyrinthEntryRecognitionSession(
         )
         currentLedgerNode()?.let { recordLedgerClear(it, clock()) }
         val recordId = scoreRecordId(sessionId)
-        val resolvedScore = runScoreCollector.score
-            ?: supplementedActiveRunScore?.takeIf { it.first == recordId }?.second
-            ?: externalRunScoreProvider?.invoke(currentRunId, sessionId)
+        val collectedScore = runScoreCollector.score
+        val supplementedScore = supplementedActiveRunScore?.takeIf { it.first == recordId }?.second
+        val externalScore = externalRunScoreProvider?.invoke(currentRunId, sessionId)
+        val resolvedScore = collectedScore ?: supplementedScore ?: externalScore
+        val scoreSource = when {
+            collectedScore != null -> "collector"
+            supplementedScore != null -> "supplemented"
+            externalScore != null -> "external"
+            else -> "unread"
+        }
         val summary = LabyrinthRunSummary(runStartedAt, clock(), resolvedScore)
         val finalConfirmedPts = validatedRoute?.difficulty?.let { diff ->
             val settings = com.landosol.toolbox.labyrinth.kernel.planning.ScoreSettings.currentOfficial()
@@ -10648,6 +10705,8 @@ class LabyrinthEntryRecognitionSession(
         }
         nodeLog(
             "run-result-complete durationMs=${summary.durationMillis} score=${summary.score ?: "unread"} " +
+                "scoreSource=$scoreSource collector=${collectedScore ?: "unread"} " +
+                "supplemented=${supplementedScore ?: "unread"} external=${externalScore ?: "unread"} " +
                 "confirmed=${finalConfirmedPts ?: "n/a"} lastUpper=${lastUpper ?: "n/a"} " +
                 "deltaConfirmed=${deltaConfirmed ?: "n/a"} deltaUpper=${deltaUpper ?: "n/a"}",
         )
@@ -12444,6 +12503,10 @@ class LabyrinthEntryRecognitionSession(
             nodeConflictRecovery.reset()
         }
         if (nodePendingSegmentedScanAfterRearm) {
+            // Consume the one-shot hand-off before scrolling: if the scan immediately exhausts
+            // (e.g. target already on screen / viewport oscillation), the fallback nudge must not
+            // re-enter this branch and recurse forever.
+            nodePendingSegmentedScanAfterRearm = false
             requestNodeMapScroll(sessionId, label, frameWidth, frameHeight, timestampMillis, viewportSignature, avoidRects)
             return
         }
@@ -13364,6 +13427,8 @@ class LabyrinthEntryRecognitionSession(
         const val SHOP_SWIPE_TOP_Y_RATIO = 0.389f
         const val SHOP_SWIPE_BOTTOM_Y_RATIO = 0.704f
         const val SHOP_SCROLL_DURATION_MILLIS = 360L
+        /** Hold still before lifting so the shop list stops where dragged instead of flinging past rows. */
+        const val SHOP_SWIPE_HOLD_MILLIS = 220L
         const val CHARACTER_ACQUISITION_ACTION_INTERVAL_MILLIS = 650L
         const val NODE_MAP_SETTLE_AFTER_POST_ACTION_MILLIS = 2_000L
         const val EVENT_COMPLETION_REWARD_SETTLE_MILLIS = 3_000L

@@ -325,6 +325,44 @@ class OnnxOcrEngineTest {
         }
     }
 
+    @Test fun `padded crops of the area 5 shop coin balance all normalize to 7743`() {
+        // 2026-12-31 area 5 shop bottom bar (ROI 1215,942,210,72): the tightened primary crop
+        // reads 「7,743」 while the padded cross-check crops read 「7.743」.
+        val roi = ImageIO.read(File("../core/src/test/resources/shop/coin-7743-roi-20261231.png"))
+        fun isInk(c: Int): Boolean {
+            val r = c ushr 16 and 255; val g = c ushr 8 and 255; val b = c and 255
+            return (r * 299 + g * 587 + b * 114 + 500) / 1000 <= 150 && b - r <= 24
+        }
+        var top = roi.height; var bottom = -1; var left = roi.width; var right = -1
+        for (y in 0 until roi.height) {
+            var ink = 0
+            for (x in 0 until roi.width) if (isInk(roi.getRGB(x, y))) ink++
+            if (ink >= 2) { if (y < top) top = y; if (y > bottom) bottom = y }
+        }
+        for (x in 0 until roi.width) {
+            var ink = 0
+            for (y in top..bottom) if (isInk(roi.getRGB(x, y))) ink++
+            if (ink >= 2) { if (x < left) left = x; if (x > right) right = x }
+        }
+        fun readCrop(engine: OnnxOcrEngine, x: Int, y: Int, w: Int, h: Int): String? {
+            val crop = roi.getSubimage(x, y, w, h)
+            val future = CompletableFuture<String?>()
+            engine.submit(crop.width, crop.height, crop.getRGB(0, 0, crop.width, crop.height, null, 0, crop.width), OcrMode.SINGLE_LINE_DIRECT) { future.complete(it) }
+            return future.get(45, TimeUnit.SECONDS)
+        }
+        fun normalize(text: String?): String? = text?.filter(Char::isDigit)?.takeIf { it.isNotEmpty() }
+        OnnxOcrEngine().use { engine ->
+            val tightLeft = (left - 6).coerceAtLeast(0); val tightTop = (top - 6).coerceAtLeast(0)
+            val tightRight = (right + 6).coerceAtMost(roi.width - 1); val tightBottom = (bottom + 6).coerceAtMost(roi.height - 1)
+            for (margin in listOf(0, 2, 4)) {
+                val l = (tightLeft - margin).coerceAtLeast(0); val t = (tightTop - margin).coerceAtLeast(0)
+                val r = (tightRight + margin).coerceAtMost(roi.width - 1); val b = (tightBottom + margin).coerceAtMost(roi.height - 1)
+                val text = readCrop(engine, l, t, r - l + 1, b - t + 1)
+                assertEquals("margin=$margin text=$text", "7743", normalize(text))
+            }
+        }
+    }
+
     private fun result(engine: OcrEngine): String? {
         val future = CompletableFuture<String?>()
         engine.submit(1, 1, intArrayOf(-1)) { future.complete(it) }

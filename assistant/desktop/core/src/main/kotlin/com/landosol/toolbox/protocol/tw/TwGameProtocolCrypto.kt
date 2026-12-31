@@ -51,16 +51,30 @@ class TwGameProtocolCrypto(
     fun encodeShortUdid(shortUdid: String): String {
         val digits = shortUdid.trim()
         require(digits.isNotEmpty() && digits.all { it in '0'..'9' }) { "Invalid short_udid" }
-        val body = buildString(digits.length * 4) {
-            for (i in 0 until digits.length * 4) {
-                if (i % 4 == 2) append((digits[i / 4].code + 10).toChar())
+        return encodeIdentifier(digits)
+    }
+
+    /**
+     * UDID 头（仅匿名 tool 接口携带）：与 SHORT-UDID 同一套展开算法，
+     * 但输入是带 '-' 与小写字母的 36 位 uuid。
+     */
+    fun encodeUdid(udid: String): String {
+        val value = udid.trim()
+        require(value.isNotEmpty()) { "Invalid udid" }
+        return encodeIdentifier(value)
+    }
+
+    private fun encodeIdentifier(value: String): String {
+        val body = buildString(value.length * 4) {
+            for (i in 0 until value.length * 4) {
+                if (i % 4 == 2) append((value[i / 4].code + 10).toChar())
                 else append(RANDOM_DIGITS[secureRandom.nextInt(RANDOM_DIGITS.length)])
             }
         }
         val suffix = buildString(SUFFIX_LENGTH) {
             repeat(SUFFIX_LENGTH) { append(RANDOM_DIGITS[secureRandom.nextInt(RANDOM_DIGITS.length)]) }
         }
-        return "%04x".format(digits.length) + body + suffix
+        return "%04x".format(value.length) + body + suffix
     }
 
     internal fun encryptResponseForTest(plain: ByteArray, key: ByteArray, iv: ByteArray): ByteArray =

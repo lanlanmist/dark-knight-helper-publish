@@ -543,6 +543,78 @@ class LabyrinthShopScanControllerTest {
         assertEquals(stock.first(), scan.currentOffer(topKey))
     }
 
+    @Test fun returnTopReadMarksTopCoveredAndCompletesWithoutAnotherForwardPass() {
+        // The shop opens with the thumb not yet recognized as atTop, so the first advance cannot
+        // mark topCovered; the return pass that reads the top again must still finish the scan.
+        val top = shop(top = false, position = 0, fingerprint = 31)
+        val topAtTop = top.copy(viewport = LabyrinthShopViewport(atTop = true, atBottom = false, position = 0))
+        val bottom = shop(bottom = true, position = 1000, fingerprint = 32)
+        val driver = Driver()
+        val scan = driver.controller
+        assertFalse((driver.stable(top, 4) as LabyrinthShopScanController.Step.Evaluate).complete)
+        assertSwipe(scan.advance(top, driver.now), true)
+        assertFalse((driver.swipe(true, top, bottom, 4) as LabyrinthShopScanController.Step.Evaluate).complete)
+        assertTrue(scan.advance(bottom, driver.now) is LabyrinthShopScanController.Step.Wait)
+        assertEquals(LabyrinthShopScanController.Phase.RETURN_TOP, scan.phase)
+        assertSwipe(driver.next(bottom, 4), false)
+        val returned = driver.swipe(false, bottom, topAtTop, 4)
+        assertTrue("top read after a return pass must complete the scan, got $returned",
+            returned is LabyrinthShopScanController.Step.Evaluate && returned.complete)
+        assertEquals(LabyrinthShopScanController.Phase.COMPLETE, scan.phase)
+    }
+
+    @Test fun boundarySwipesWithoutMovementDoNotConsumeDirectionalScanBudget() {
+        val driver = Driver()
+        val top = shop(top = true, position = 0, fingerprint = 51)
+        val middle = shop(position = 838, fingerprint = 52)
+            .copy(viewport = LabyrinthShopViewport(false, false, 838, scrollOffsetPixels = 320.0))
+        driver.stable(top, 4)
+        assertSwipe(driver.controller.advance(top, driver.now), true)
+        driver.swipe(true, top, middle, 4)
+        repeat(8) { index ->
+            assertSwipe(driver.controller.advance(middle, driver.now), true)
+            val step = driver.swipe(true, middle, middle, 4)
+            assertTrue("swallowed swipe #$index must still evaluate, got $step",
+                step is LabyrinthShopScanController.Step.Evaluate)
+        }
+        assertSwipe(driver.controller.advance(middle, driver.now), true)
+        assertEquals("1", driver.controller.diagnostics()["browseSteps"])
+    }
+
+    @Test fun planningSeeksUseTheirOwnBudgetAndBackOffFromFullSwipePingPong() {
+        val (top, middle, bottom) = threeRowShelf()
+        val driver = Driver(aggregate = true)
+        val scan = driver.controller
+        assertFalse((driver.stable(top, 4) as LabyrinthShopScanController.Step.Evaluate).complete)
+        assertSwipe(scan.advance(top, driver.now), true)
+        assertFalse((driver.swipe(true, top, middle, 4) as LabyrinthShopScanController.Step.Evaluate).complete)
+        assertSwipe(scan.advance(middle, driver.now), true)
+        assertFalse((driver.swipe(true, middle, bottom, 4) as LabyrinthShopScanController.Step.Evaluate).complete)
+        assertTrue(scan.advance(bottom, driver.now) is LabyrinthShopScanController.Step.Wait)
+        assertEquals(LabyrinthShopScanController.Phase.COMPLETE, scan.phase)
+        val stock = scan.wholeShelfItems(bottom)
+        val middleKey = requireNotNull(stock[3].offerKey)
+
+        val first = scan.seek(middleKey, bottom) as LabyrinthShopScanController.Step.Swipe
+        assertFalse(first.up)
+        assertTrue(first.seek)
+        assertTrue(driver.swipe(first.up, bottom, top, 4, seek = true) is LabyrinthShopScanController.Step.Evaluate)
+        val second = scan.seek(middleKey, top) as LabyrinthShopScanController.Step.Swipe
+        assertTrue(second.up)
+        assertTrue(driver.swipe(second.up, top, bottom, 4, seek = true) is LabyrinthShopScanController.Step.Evaluate)
+        val third = scan.seek(middleKey, bottom) as LabyrinthShopScanController.Step.Swipe
+        assertFalse(third.up)
+        assertTrue(driver.swipe(third.up, bottom, top, 4, seek = true) is LabyrinthShopScanController.Step.Evaluate)
+        assertEquals("3", scan.diagnostics()["seekSteps"])
+        assertEquals("0", scan.diagnostics()["browseSteps"])
+
+        // A repeated full-swipe reversal must stop overshooting and use a bounded partial drag.
+        val fourth = scan.seek(middleKey, top)
+        assertTrue("expected a bounded reposition instead of a full swipe ping-pong, got $fourth",
+            fourth is LabyrinthShopScanController.Step.Reposition)
+        assertTrue((fourth as LabyrinthShopScanController.Step.Reposition).up)
+    }
+
     @Test fun alignmentBudgetResetsAcrossViewsAndShortSeekUsesProportionalTravel() {
         val (top, middle, bottom) = threeRowShelf()
 
@@ -1035,8 +1107,9 @@ class LabyrinthShopScanControllerTest {
             return controller.observe(shop, now, now, currentArea = area, aggregate = aggregate)
         }
         fun stable(shop: LabyrinthShopObservation, area: Int? = null): LabyrinthShopScanController.Step { next(shop, area); return next(shop, area) }
-        fun swipe(up: Boolean, before: LabyrinthShopObservation, after: LabyrinthShopObservation, area: Int? = null): LabyrinthShopScanController.Step {
-            val id = controller.submitSwipe(up, before, now)
+        fun swipe(up: Boolean, before: LabyrinthShopObservation, after: LabyrinthShopObservation, area: Int? = null,
+            seek: Boolean = false): LabyrinthShopScanController.Step {
+            val id = controller.submitSwipe(up, before, now, seek = seek)
             val completedAt = now + 100
             assertTrue(controller.swipeExecuted(id, completedAt))
             now = completedAt + LabyrinthShopScanController.SETTLE_MILLIS

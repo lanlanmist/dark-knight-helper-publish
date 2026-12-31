@@ -20,11 +20,12 @@ import com.landosol.toolbox.desktop.device.DeviceConnectionState
 import com.landosol.toolbox.labyrinth.*
 import com.landosol.toolbox.protocol.bilibili.GameServer
 import kotlinx.coroutines.*
+import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-@Composable internal fun AccountsPage(graph: ControlSessionUi,bindings:Map<Long,List<String>> = emptyMap(),shared:Boolean=false) {
+@Composable internal fun AccountsPage(graph: ControlSessionUi,bindings:Map<Long,List<String>> = emptyMap(),shared:Boolean=false,extractDevice:ControlSessionUi? = null) {
     val busy = LocalTaskBusy.current
     val vm = graph.accounts
     val state by vm.uiState.collectAsState()
@@ -65,7 +66,7 @@ import java.time.format.DateTimeFormatter
             }
             Column(Modifier.weight(1f)) {
                 val editor = state.editor
-                if (editor != null) AccountEditor(editor, state, vm,graph)
+                if (editor != null) AccountEditor(editor, state, vm, graph, extractDevice)
                 else if (focus != null) Panel(focus.alias) {
                     Detail("服务器", focus.serverName)
                     Detail("游戏 UID", focus.gameUid ?: "未填写")
@@ -87,9 +88,13 @@ import java.time.format.DateTimeFormatter
         dismissButton = { TextButton(onClick = vm::dismissDelete, enabled = !state.isWorking) { Text("取消") } }) }
 }
 
-@Composable private fun AccountEditor(editor: AccountEditorState, state: AccountUiState, vm: ControlSessionUi.AccountsView,graph:ControlSessionUi) {
+@Composable private fun AccountEditor(editor: AccountEditorState, state: AccountUiState, vm: ControlSessionUi.AccountsView,graph:ControlSessionUi,extractDevice:ControlSessionUi? = null) {
     val editable = !state.isWorking && !LocalTaskBusy.current
-    val connection by graph.device.state.collectAsState()
+    // 全局数据服务不执行设备任务：共享账号页借当前选中设备会话的请求通道提取三要素，结果仍写入全局草稿并保存。
+    val extractSource = if (graph.dataOnly) extractDevice else graph
+    val extractConnection by (extractSource ?: graph).device.state.collectAsState()
+    val relay: (suspend (String, JsonObject) -> JsonObject)? =
+        if (graph.dataOnly) extractDevice?.let(::deviceExtractRelay) else null
     val extractionNotice by vm.extractionNotice.collectAsState()
     var servers by remember { mutableStateOf(false) }
     Panel(if (editor.isEditing) "编辑账号" else "新增账号") {
@@ -111,16 +116,24 @@ import java.time.format.DateTimeFormatter
         else if (editor.server?.isChannelServer == true) Text("渠道服登录账号填 uid，密码填 access_key。", color = Muted, fontSize = 12.5.sp)
         OutlinedTextField(editor.alias, { value -> if(!graph.busy) vm.updateEditor { it.copy(alias = value) } }, label = { Text("账号名称") }, singleLine = true, enabled = editable, modifier = Modifier.fillMaxWidth())
         if (editor.server?.usesTwCredentials == true) {
+            // 台服模拟登录：玩家 ID + 引继密码纯协议登录，成功后自动回填下方三要素草稿。
+            Text("台服账号登录（玩家 ID + 引继密码）", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            OutlinedTextField(editor.twLoginViewerId, { value -> if(!graph.busy) vm.updateEditor { it.copy(twLoginViewerId = value) } }, label = { Text("玩家 ID（viewer_id）") }, singleLine = true, enabled = editable, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(editor.twLoginPassword, { value -> if(!graph.busy) vm.updateEditor { it.copy(twLoginPassword = value) } }, label = { Text("引继密码") },
+                visualTransformation = PasswordVisualTransformation(), singleLine = true, enabled = editable, modifier = Modifier.fillMaxWidth())
+            OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { if(!graph.busy) vm.loginTwAccount() }, enabled = editable && editor.twLoginViewerId.isNotBlank() && editor.twLoginPassword.isNotEmpty()) { Text("模拟登录并获取三要素") }
+            Text("纯协议模拟登录：用新 udid 注册游客 → 引继该账号 → 重新登录校验，成功后自动填入下方三要素。不依赖已连接设备，也不会切换模拟器游戏内的登录账号。引继密码仅用于本次请求，不保存。", color = Muted, fontSize = 12.5.sp)
+            Text("或手动填写三要素 / 从模拟器提取：", color = Muted, fontSize = 12.5.sp)
             OutlinedTextField(editor.twUdid, { value -> if(!graph.busy) vm.updateEditor { it.copy(twUdid = value) } }, label = { Text("台服 udid") },
                 visualTransformation = PasswordVisualTransformation(), singleLine = true, enabled = editable, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(editor.twViewerId, { value -> if(!graph.busy) vm.updateEditor { it.copy(twViewerId = value) } }, label = { Text("viewer_id") },
                 visualTransformation = PasswordVisualTransformation(), singleLine = true, enabled = editable, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(editor.twShortUdid, { value -> if(!graph.busy) vm.updateEditor { it.copy(twShortUdid = value) } }, label = { Text("short_udid") },
                 visualTransformation = PasswordVisualTransformation(), singleLine = true, enabled = editable, modifier = Modifier.fillMaxWidth())
-            val deviceReady = connection is DeviceConnectionState.Ready
+            val deviceReady = extractConnection is DeviceConnectionState.Ready
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { if(!graph.busy) vm.extractTwCredentials() }, enabled = editable && deviceReady && !graph.dataOnly) { Text("从模拟器提取三要素") }
-                if (graph.dataOnly) Text("全局数据页不执行设备任务，请到设备运行页的账号编辑中提取", color = Muted, fontSize = 12.sp)
+                OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { if(!graph.busy) vm.extractTwCredentials(relay) }, enabled = editable && extractSource != null && deviceReady) { Text("从模拟器提取三要素") }
+                if (extractSource == null) Text("请先连接设备并打开设备运行页后再提取", color = Muted, fontSize = 12.sp)
                 else if (!deviceReady) Text("请先在设备页连接模拟器", color = Muted, fontSize = 12.sp)
             }
             Text("提取会通过 ADB 扫描模拟器内存并真实登录验证三要素；adb root 可能使模拟器短暂断开，如失败请重新连接模拟器后再试。成功后仅填入草稿，点击“保存账号”后生效。", color = Muted, fontSize = 12.5.sp)
@@ -141,3 +154,7 @@ import java.time.format.DateTimeFormatter
         }
     }
 }
+
+private fun deviceExtractRelay(device: ControlSessionUi): suspend (String, JsonObject) -> JsonObject =
+    { op, args -> device.request(op, args) }
+

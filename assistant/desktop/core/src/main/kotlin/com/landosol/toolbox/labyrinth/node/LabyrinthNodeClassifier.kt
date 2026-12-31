@@ -960,7 +960,7 @@ class LabyrinthNodeClassifier(
                 result += node
                 continue
             }
-            applyBattleLabel(node, evaluateBattleLabel(frame, rect, labelTemplates))?.let { result += it }
+            applyBattleLabel(frame, node, evaluateBattleLabel(frame, rect, labelTemplates))?.let { result += it }
         }
         return result
     }
@@ -979,16 +979,45 @@ class LabyrinthNodeClassifier(
         if (labelTemplates.isEmpty()) return true
         val blockType = node.blockType
         if (blockType == LabyrinthNodeTypes.BOSS || blockType == LabyrinthNodeTypes.CLEAR) return true
-        val purpleActive = labyrinthNodePurpleActivation(
-            score = node.purpleGlowScore,
-            sideScore = node.purpleGlowSideScore,
-            lowerScore = node.purpleGlowLowerScore,
-            rowCoverage = node.purpleGlowRowCoverage,
-        )
+        val purpleActive = purpleExActivation(frame, node)
         val unverifiedBattle = node.isClickable && isBattleNodeType(blockType)
         if (!purpleActive && !unverifiedBattle) return true
         val rect = node.screenRect ?: return false
-        return applyBattleLabel(node, evaluateBattleLabel(frame, rect, labelTemplates)) != null
+        return applyBattleLabel(frame, node, evaluateBattleLabel(frame, rect, labelTemplates)) != null
+    }
+
+    /**
+     * Whether a crop's purple glow is a real EX activation frame rather than a neighbour's leak.
+     *
+     * A 350px node crop overlaps the adjacent row by ~80px (rows sit ~271-280px apart), so a lit
+     * pink LINK crown below an active EVENT can enter this crop's lower purple band and trip every
+     * purple gate. A genuine EX card never combines a strong cyan activation frame with a non-EX
+     * active colour signature (live EX measures cyanGlowScore ~0.017), so only in that proven
+     * cyan-active non-EX case is the purple veto ignored.
+     *
+     * 2026-12-25 live: EVENT#20202, the middle node of a three-node column, was dropped by
+     * [admitBattleLabel] on every frame by that neighbour leak; the route search could never see
+     * the target and fell into ping-pong scrolling.
+     */
+    private fun purpleExActivation(
+        frame: PixelImage,
+        node: NodeClassification,
+    ): Boolean {
+        if (!labyrinthNodePurpleActivation(
+                score = node.purpleGlowScore,
+                sideScore = node.purpleGlowSideScore,
+                lowerScore = node.purpleGlowLowerScore,
+                rowCoverage = node.purpleGlowRowCoverage,
+            )
+        ) {
+            return false
+        }
+        val rect = node.screenRect ?: return true
+        val strongCyanActivation = node.cyanGlowScore >= ACTIVE_GLOW_MIN_RATIO &&
+            node.cyanGlowRowCoverage >= CYAN_GLOW_ROW_MIN_RATIO
+        if (!strongCyanActivation) return true
+        val inferred = activeNodeColorEvidence(frame, rect)?.let(::inferActiveNodeType) ?: return true
+        return inferred.blockType == LabyrinthNodeTypes.EX_BATTLE
     }
 
     /**
@@ -1196,15 +1225,11 @@ class LabyrinthNodeClassifier(
      * battle (which the planner must avoid) or a false activation caused by a neighbour's glow.
      */
     private fun applyBattleLabel(
+        frame: PixelImage,
         node: NodeClassification,
         evidence: BattleLabelEvidence?,
     ): NodeClassification? {
-        val purpleActive = labyrinthNodePurpleActivation(
-            score = node.purpleGlowScore,
-            sideScore = node.purpleGlowSideScore,
-            lowerScore = node.purpleGlowLowerScore,
-            rowCoverage = node.purpleGlowRowCoverage,
-        )
+        val purpleActive = purpleExActivation(frame, node)
         if (evidence == null) {
             if (purpleActive) return null
             if (node.isClickable && isBattleNodeType(node.blockType)) return null

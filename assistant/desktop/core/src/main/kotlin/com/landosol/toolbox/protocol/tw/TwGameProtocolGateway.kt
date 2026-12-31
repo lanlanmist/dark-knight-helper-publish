@@ -10,6 +10,7 @@ import com.landosol.toolbox.protocol.bilibili.MessagePackCodec
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -24,9 +25,11 @@ import okhttp3.RequestBody.Companion.toRequestBody
 /**
  * 台服（So-net）协议网关，移植自 docs/tw-credential-extraction-guide.md 的 verify_cred.py：
  * - 登录序列：`/check/check_agreement` → `/check/game_start` → `/load/index`，三条均要求 result_code=1；
+ * - 账号引继登录：新 udid 游客注册（/tool/check_agreement → /tool/signup）→ /account/get_by_transition_code
+ *   → /account/chain_by_transition_code → 目标账号重新登录校验，输出可保存的三要素；
  * - `/load/index` 回包 viewer_id 与候选不一致或 result_code=501 → 凭证不匹配；
  * - 响应解密/解包失败 → 典型 udid / short_udid 不匹配信号，按拒绝处理；
- * - 请求头 SID / PARAM / SHORT-UDID 每请求按协议算法更新，非白名单诊断日志绝不包含三要素。
+ * - 请求头 SID / PARAM / SHORT-UDID 每请求按协议算法更新，非白名单诊断日志绝不包含三要素、密码或玩家 ID。
  */
 class TwGameProtocolGateway(
     private val client: OkHttpClient,
@@ -34,7 +37,8 @@ class TwGameProtocolGateway(
     private val profile: GameProtocolProfile,
     private val codec: MessagePackCodec = MessagePackCodec(),
     private val crypto: TwGameProtocolCrypto = TwGameProtocolCrypto(),
-) : TwGameGateway {
+    private val udidGenerator: () -> String = { UUID.randomUUID().toString() },
+) : TwGameGateway, TwAccountLoginGateway {
     override suspend fun loginAndLoadProfile(credentials: TwCredentials): GameLoginResult = withContext(Dispatchers.IO) {
         val udid = credentials.udid.trim().lowercase()
         val viewerId = credentials.viewerId.trim()
@@ -47,20 +51,7 @@ class TwGameProtocolGateway(
         } catch (failure: IllegalArgumentException) {
             return@withContext GameLoginResult.Rejected("台服 udid 格式不正确")
         }
-        val state = ClientState(
-            udid = udid,
-            viewerId = viewerId,
-            shortUdid = shortUdid,
-            iv = iv,
-            headers = profile.headers.toMutableMap().apply {
-                remove("Content-Length")
-                remove("SID")
-                remove("PARAM")
-                remove("SHORT-UDID")
-                put("DEVICE-ID", get("DEVICE-ID")?.takeIf { it.isNotBlank() } ?: crypto.createDeviceId())
-            },
-            sid = md5Hex(viewerId + udid + SALT),
-        )
+        val state = newState(udid, iv, viewerId, shortUdid, LOGIN_RES_VER)
         try {
             val agreement = callApi(state, "/check/check_agreement", Stage.CHECK_AGREEMENT, linkedMapOf("tw_server_id" to "1"))
             requireLoginSuccess(agreement, Stage.CHECK_AGREEMENT, "/check/check_agreement")
@@ -88,7 +79,10 @@ class TwGameProtocolGateway(
             val message = failure.message.orEmpty().ifBlank { "台服服务器拒绝请求" }.take(MAX_MESSAGE_LENGTH)
             if (message.contains("维护")) GameLoginResult.Maintenance(message) else GameLoginResult.Rejected(message)
         } catch (failure: IOException) {
-            GameLoginResult.NetworkFailure("台服服务器网络请求失败")
+            val detail = failure.message.orEmpty().replace('\n', ' ').take(MAX_NETWORK_DETAIL_LENGTH)
+            GameLoginResult.NetworkFailure(
+                if (detail.isBlank()) "台服服务器网络请求失败" else "台服服务器网络请求失败：$detail",
+            )
         } catch (failure: Throwable) {
             if (failure is CancellationException || failure is Error) throw failure
             GameLoginResult.ProtocolFailure(
@@ -97,12 +91,177 @@ class TwGameProtocolGateway(
         }
     }
 
+    override suspend fun loginWithAccount(input: TwAccountLoginInput): TwAccountLoginResult = withContext(Dispatchers.IO) {
+        val targetViewerId = input.viewerId.trim()
+        val password = input.password
+        if (!VIEWER_ID_PATTERN.matches(targetViewerId) || (targetViewerId.toLongOrNull() ?: 0L) <= 0L) {
+            return@withContext TwAccountLoginResult.Rejected("玩家 ID 应为 6-12 位数字")
+        }
+        if (password.isEmpty()) return@withContext TwAccountLoginResult.Rejected("请输入引继密码")
+        if (password.length > MAX_PASSWORD_LENGTH) return@withContext TwAccountLoginResult.Rejected("引继密码长度超出限制")
+        val udid = normalizeUdidOrNull(udidGenerator())
+            ?: return@withContext TwAccountLoginResult.ProtocolFailure("台服 udid 生成失败")
+        val iv = try {
+            crypto.ivFor(udid)
+        } catch (failure: IllegalArgumentException) {
+            return@withContext TwAccountLoginResult.ProtocolFailure("台服 udid 格式不正确")
+        }
+        try {
+            // 1) 新 udid 游客注册：/tool/* 是匿名接口，PARAM 不带 viewer_id，并需要 UDID 头。
+            val guest = newState(udid, iv, "0", "0", GUEST_RES_VER)
+            val toolAgreement = callApi(
+                guest,
+                "/tool/check_agreement",
+                Stage.TOOL_CHECK_AGREEMENT,
+                linkedMapOf("tw_server_id" to "1"),
+                anonymous = true,
+            )
+            requireLoginSuccess(toolAgreement, Stage.TOOL_CHECK_AGREEMENT, "/tool/check_agreement")
+            val agreementData = toolAgreement.data ?: emptyMap()
+            val agreementVer = agreementData.long("agreement_ver") ?: DEFAULT_AGREEMENT_VER
+            val policyVer = agreementData.long("policy_ver") ?: DEFAULT_POLICY_VER
+            val signup = callApi(
+                guest,
+                "/tool/signup",
+                Stage.TOOL_SIGNUP,
+                linkedMapOf(
+                    "carrier" to "HUAWEI",
+                    "agreement_ver" to agreementVer,
+                    "policy_ver" to policyVer,
+                    "tw_server_id" to "1",
+                ),
+                anonymous = true,
+            )
+            requireLoginSuccess(signup, Stage.TOOL_SIGNUP, "/tool/signup")
+            if (guest.viewerId == "0" || guest.shortUdid == "0") {
+                throw GameApiFailure(Stage.TOOL_SIGNUP, "台服游客注册未返回有效凭据")
+            }
+            val guestViewerId = guest.viewerId
+            val guestShortUdid = guest.shortUdid
+            val guestGameStart = callApi(guest, "/check/game_start", Stage.GAME_START, linkedMapOf("tw_server_id" to "1"))
+            requireLoginSuccess(guestGameStart, Stage.GAME_START, "/check/game_start")
+            val guestLoad = callApi(
+                guest,
+                "/load/index",
+                Stage.LOAD_INDEX,
+                linkedMapOf("carrier" to "Android", "tw_server_id" to "1"),
+            )
+            requireLoginSuccess(guestLoad, Stage.LOAD_INDEX, "/load/index")
+            // 2) 游客新会话：初始 SID 重新按 md5(viewer_id + udid + SALT) 计算，RES-VER 用当前版本。
+            val guestSession = freshSession(guest, guestViewerId, guestShortUdid)
+            val guestAgreement = callApi(guestSession, "/check/check_agreement", Stage.CHECK_AGREEMENT, linkedMapOf("tw_server_id" to "1"))
+            requireLoginSuccess(guestAgreement, Stage.CHECK_AGREEMENT, "/check/check_agreement")
+            val guestGameStartAgain = callApi(guestSession, "/check/game_start", Stage.GAME_START, linkedMapOf("tw_server_id" to "1"))
+            requireLoginSuccess(guestGameStartAgain, Stage.GAME_START, "/check/game_start")
+            // 3) 引继目标账号：密码字段是 md5(明文密码 + SALT)。
+            val transitionFields = linkedMapOf<String, Any?>(
+                "input_viewer_id" to targetViewerId.toLong(),
+                "password" to md5Hex(password + SALT),
+            )
+            val query = callApi(
+                guestSession,
+                "/account/get_by_transition_code",
+                Stage.ACCOUNT_GET_TRANSITION,
+                LinkedHashMap(transitionFields).apply { put("tw_server_id", "1") },
+            )
+            requireLoginSuccess(query, Stage.ACCOUNT_GET_TRANSITION, "/account/get_by_transition_code")
+            val chain = callApi(
+                guestSession,
+                "/account/chain_by_transition_code",
+                Stage.ACCOUNT_CHAIN_TRANSITION,
+                LinkedHashMap<String, Any?>().apply {
+                    putAll(transitionFields)
+                    put("connect_type", 4L)
+                    put("tw_server_id", "1")
+                },
+            )
+            requireLoginSuccess(chain, Stage.ACCOUNT_CHAIN_TRANSITION, "/account/chain_by_transition_code")
+            // 4) 目标账号重新登录校验：同 udid / short_udid，SID 按目标 viewer_id 重新初始化。
+            val target = freshSession(guestSession, targetViewerId, guestShortUdid)
+            val targetAgreement = callApi(target, "/check/check_agreement", Stage.CHECK_AGREEMENT, linkedMapOf("tw_server_id" to "1"))
+            requireLoginSuccess(targetAgreement, Stage.CHECK_AGREEMENT, "/check/check_agreement")
+            val targetGameStart = callApi(target, "/check/game_start", Stage.GAME_START, linkedMapOf("tw_server_id" to "1"))
+            requireLoginSuccess(targetGameStart, Stage.GAME_START, "/check/game_start")
+            val nowViewer = targetGameStart.data?.string("now_viewer_id")?.trim().orEmpty()
+            if (nowViewer.isNotEmpty() && nowViewer != targetViewerId) {
+                throw GameApiFailure(Stage.GAME_START, "引继后账号校验不一致")
+            }
+            val load = callApi(
+                target,
+                "/load/index",
+                Stage.LOAD_INDEX,
+                linkedMapOf("carrier" to "Android", "tw_server_id" to "1"),
+            )
+            requireLoginSuccess(load, Stage.LOAD_INDEX, "/load/index")
+            val responseViewer = load.headers.string("viewer_id")?.trim().orEmpty()
+            if (responseViewer.isNotEmpty() && responseViewer != targetViewerId) {
+                throw GameApiFailure(Stage.LOAD_INDEX, "viewer_id 回包不一致")
+            }
+            val viewerNumeric = targetViewerId.toLongOrNull() ?: error("游戏 UID 缺失")
+            val data = load.data ?: emptyMap()
+            val user = data.map("user_info") ?: data
+            val userName = user.string("user_name")?.takeIf { it.isNotBlank() } ?: "台服玩家"
+            val teamLevel = (user.long("team_level") ?: 0L).toInt()
+            val accountProfile = GameAccountProfile(viewerNumeric, userName, teamLevel, profile.appVersion)
+            TwAccountLoginResult.Success(TwCredentials(udid, targetViewerId, target.shortUdid), accountProfile)
+        } catch (failure: GameApiFailure) {
+            val message = failure.message.orEmpty().ifBlank { "台服服务器拒绝请求" }.take(MAX_MESSAGE_LENGTH)
+            if (message.contains("维护")) TwAccountLoginResult.Maintenance(message) else TwAccountLoginResult.Rejected(message)
+        } catch (failure: IOException) {
+            val detail = failure.message.orEmpty().replace('\n', ' ').take(MAX_NETWORK_DETAIL_LENGTH)
+            TwAccountLoginResult.NetworkFailure(
+                if (detail.isBlank()) "台服服务器网络请求失败" else "台服服务器网络请求失败：$detail",
+            )
+        } catch (failure: Throwable) {
+            if (failure is CancellationException || failure is Error) throw failure
+            TwAccountLoginResult.ProtocolFailure(
+                failure.message.orEmpty().ifBlank { "台服服务器响应无法解析" }.take(MAX_MESSAGE_LENGTH),
+            )
+        }
+    }
+
+    private fun newState(
+        udid: String,
+        iv: ByteArray,
+        viewerId: String,
+        shortUdid: String,
+        resVer: String,
+    ): ClientState = ClientState(
+        udid = udid,
+        viewerId = viewerId,
+        shortUdid = shortUdid,
+        iv = iv,
+        headers = profile.headers.toMutableMap().apply {
+            remove("Content-Length")
+            remove("SID")
+            remove("PARAM")
+            remove("SHORT-UDID")
+            remove("UDID")
+            put("DEVICE-ID", get("DEVICE-ID")?.takeIf { it.isNotBlank() } ?: crypto.createDeviceId())
+            put("RES-VER", resVer)
+        },
+        sid = md5Hex(viewerId + udid + SALT),
+    )
+
+    private fun freshSession(template: ClientState, viewerId: String, shortUdid: String): ClientState = ClientState(
+        udid = template.udid,
+        viewerId = viewerId,
+        shortUdid = shortUdid,
+        iv = template.iv,
+        headers = template.headers.toMutableMap().apply { put("RES-VER", LOGIN_RES_VER) },
+        sid = md5Hex(viewerId + template.udid + SALT),
+    )
+
     private fun requireLoginSuccess(response: TwResponse, stage: Stage, apiUrl: String) {
         val code = response.headers.long("result_code")
         if (code == 1L) return
         val message = when {
             stage == Stage.LOAD_INDEX && code == 501L -> "viewer_id 与 udid 不匹配（result_code=501）"
             stage == Stage.LOAD_INDEX && code == 209L -> "台服会话无效（result_code=209）"
+            stage == Stage.TOOL_CHECK_AGREEMENT || stage == Stage.TOOL_SIGNUP ->
+                "台服游客账号注册失败（$apiUrl result_code=${code ?: "缺失"}）"
+            stage == Stage.ACCOUNT_GET_TRANSITION || stage == Stage.ACCOUNT_CHAIN_TRANSITION ->
+                "玩家 ID 或引继密码不正确，或账号状态异常（result_code=${code ?: "缺失"}）"
             else -> "$apiUrl result_code=${code ?: "缺失"}（凭证组合或账号状态异常）"
         }
         throw GameApiFailure(stage, message)
@@ -113,6 +272,7 @@ class TwGameProtocolGateway(
         apiUrl: String,
         stage: Stage,
         fields: LinkedHashMap<String, Any?>,
+        anonymous: Boolean = false,
     ): TwResponse = withRequestDiagnostics(apiUrl, stage) { diagnostic ->
         val key = crypto.createKey()
         val requestMap = LinkedHashMap<String, Any?>(fields.size + 1).apply {
@@ -130,9 +290,11 @@ class TwGameProtocolGateway(
         builder.header("SID", state.sid)
         builder.header(
             "PARAM",
-            sha1Hex(state.udid + apiUrl + Base64.getEncoder().encodeToString(packed) + state.viewerId),
+            sha1Hex(state.udid + apiUrl + Base64.getEncoder().encodeToString(packed) + if (anonymous) "" else state.viewerId),
         )
         builder.header("SHORT-UDID", crypto.encodeShortUdid(state.shortUdid))
+        // 匿名 /tool/* 接口（游客注册）额外携带 UDID 头。
+        if (anonymous) builder.header("UDID", crypto.encodeUdid(state.udid))
         val request = builder.build()
         diagnostic.sidSent = request.header("SID") != null
         val responseBytes: ByteArray
@@ -153,13 +315,14 @@ class TwGameProtocolGateway(
         diagnostic.resultCode = headers.long("result_code")
         val sid = headers.string("sid")
         diagnostic.sidReceived = diagnostic.sidReceived || !sid.isNullOrBlank()
-        updateState(state, sid, headers.string("viewer_id"), headers.string("required_res_ver"))
+        updateState(state, sid, headers.string("viewer_id"), headers.string("required_res_ver"), headers.string("short_udid"))
         TwResponse(headers, root.map("data"))
     }
 
-    private fun updateState(state: ClientState, sid: String?, viewerId: String?, requiredResVer: String?) {
+    private fun updateState(state: ClientState, sid: String?, viewerId: String?, requiredResVer: String?, shortUdid: String?) {
         sid?.takeIf(String::isNotBlank)?.let { state.sid = md5Hex(it + SALT) }
         viewerId?.trim()?.takeIf { it.isNotEmpty() && it.toLongOrNull() != 0L }?.let { state.viewerId = it }
+        shortUdid?.trim()?.takeIf { it.isNotEmpty() && it != "0" }?.let { state.shortUdid = it }
         requiredResVer?.takeIf(String::isNotBlank)?.let { state.headers["RES-VER"] = it }
     }
 
@@ -174,11 +337,15 @@ class TwGameProtocolGateway(
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
             val endpoint = apiUrl.trimStart('/').substringBefore('?').takeIf { it in LOGGED_ENDPOINTS } ?: "<unknown>"
+            // 网络异常常见于代理/直连不通：记录异常类型与简述便于定位，绝不记录请求体或凭据。
+            val errorDetail = failure.message.orEmpty().replace('\n', ' ').take(MAX_DIAGNOSTIC_ERROR_LENGTH)
             AppLogger.w("TwGameProtocol", buildString {
                 append("endpoint=$endpoint stage=$stage")
                 diagnostic.httpStatus?.let { append(" http_status=$it") }
                 diagnostic.resultCode?.let { append(" result_code=$it") }
                 append(" sid_sent=${diagnostic.sidSent} sid_received=${diagnostic.sidReceived}")
+                append(" error=${failure.javaClass.simpleName}")
+                if (errorDetail.isNotBlank()) append(":$errorDetail")
             })
             throw failure
         }
@@ -233,7 +400,7 @@ class TwGameProtocolGateway(
     private data class ClientState(
         val udid: String,
         var viewerId: String,
-        val shortUdid: String,
+        var shortUdid: String,
         val iv: ByteArray,
         val headers: MutableMap<String, String>,
         var sid: String,
@@ -257,18 +424,32 @@ class TwGameProtocolGateway(
     ) : RuntimeException(message)
 
     private enum class Stage {
+        TOOL_CHECK_AGREEMENT,
+        TOOL_SIGNUP,
         CHECK_AGREEMENT,
         GAME_START,
         LOAD_INDEX,
+        ACCOUNT_GET_TRANSITION,
+        ACCOUNT_CHAIN_TRANSITION,
         SESSION_REQUEST,
     }
 
     private companion object {
         const val SALT = "r!I@nt8e5i="
+        const val GUEST_RES_VER = "00620001"
+        const val LOGIN_RES_VER = "00620027"
+        const val DEFAULT_AGREEMENT_VER = 1004L
+        const val DEFAULT_POLICY_VER = 2002L
+        const val MAX_PASSWORD_LENGTH = 512
+        val VIEWER_ID_PATTERN = Regex("\\d{6,12}")
         val LOGGED_ENDPOINTS = setOf(
+            "tool/check_agreement",
+            "tool/signup",
             "check/check_agreement",
             "check/game_start",
             "load/index",
+            "account/get_by_transition_code",
+            "account/chain_by_transition_code",
             "labyrinth/top",
             "labyrinth/enter",
             "labyrinth/resume",
@@ -277,6 +458,7 @@ class TwGameProtocolGateway(
         val BINARY_MEDIA_TYPE = "application/octet-stream".toMediaType()
         const val MAX_MESSAGE_LENGTH = 200
         const val MAX_NETWORK_DETAIL_LENGTH = 80
+        const val MAX_DIAGNOSTIC_ERROR_LENGTH = 160
     }
 }
 
@@ -285,6 +467,15 @@ private fun sessionRejectionMessage(code: Long?): String = when (code) {
     501L -> "viewer_id 与 udid 不匹配（result_code=501）"
     else -> "台服服务器拒绝请求（result_code=${code ?: "缺失"}）"
 }
+
+/** 把 32 位 hex 或带连字符的 UUID 统一成小写 36 位 UUID；格式不对返回 null。 */
+private fun normalizeUdidOrNull(raw: String): String? {
+    val compact = raw.trim().lowercase().replace("-", "")
+    if (!UUID_COMPACT_PATTERN.matches(compact)) return null
+    return "${compact.substring(0, 8)}-${compact.substring(8, 12)}-${compact.substring(12, 16)}-${compact.substring(16, 20)}-${compact.substring(20)}"
+}
+
+private val UUID_COMPACT_PATTERN = Regex("[0-9a-f]{32}")
 
 private fun md5Hex(value: String): String = MessageDigest.getInstance("MD5")
     .digest(value.toByteArray(Charsets.UTF_8))

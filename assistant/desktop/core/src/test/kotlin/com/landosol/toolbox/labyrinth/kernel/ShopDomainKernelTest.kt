@@ -662,12 +662,12 @@ class ShopDomainKernelTest {
             val f = Fixture(5, policy)
             val top = page(true, action == SHOP_BUY_IMPRINT)
             val bottom = page(false, false)
-            fun swipe(frame: LabyrinthEntryFrameResult, at: Long, up: Boolean) {
+            fun swipe(frame: LabyrinthEntryFrameResult, at: Long, up: Boolean, seek: Boolean = false) {
                 val plan = f.plan(frame, at)
-                assertEquals(LabyrinthShopScanController.Step.Swipe(up), plan.scanStep)
+                assertEquals(LabyrinthShopScanController.Step.Swipe(up, seek), plan.scanStep)
                 assertNull(plan.permitToken)
                 val scan = f.module.shopScan
-                assertTrue(scan.swipeExecuted(scan.submitSwipe(up, frame.shopObservation!!, at), at))
+                assertTrue(scan.swipeExecuted(scan.submitSwipe(up, frame.shopObservation!!, at, seek = seek), at))
             }
             assertNull(f.plan(top, 1000).permitToken)
             swipe(top, 1100, true)
@@ -676,7 +676,8 @@ class ShopDomainKernelTest {
             assertTrue(f.module.shopScan.complete)
             if (action == SHOP_CLOSE) f.plan(bottom, 2200).expectAction(SHOP_CLOSE)
             else {
-                swipe(bottom, 2200, false)
+                // Refresh returns through the scan budget; a planned purchase seeks its own offer.
+                swipe(bottom, 2200, false, seek = action == SHOP_BUY_IMPRINT)
                 assertNull(f.plan(top, 3100).permitToken)
                 f.plan(top, 3200).expectAction(action)
             }

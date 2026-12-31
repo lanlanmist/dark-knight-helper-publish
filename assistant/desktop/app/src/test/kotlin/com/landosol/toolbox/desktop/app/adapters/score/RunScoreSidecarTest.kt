@@ -193,8 +193,36 @@ class RunScoreSidecarTest {
         assertEquals(46_000L, parseSidecarScore("46000"))
         listOf(null, "", "0", "-1", "46,00", "46.000", "46000 4600", "分数46000").forEach { assertNull(it, parseSidecarScore(it)) }
         assertTrue(isScoreDetailsTitle(" 分数 明细\n"))
+        assertTrue(isScoreDetailsTitle("分數明細"))
+        assertTrue(isScoreDetailsTitle(" 分數 明細\n"))
         assertFalse(isScoreDetailsTitle("加入的角色"))
         assertFalse(isScoreDetailsTitle("RESULT"))
+        assertFalse(isScoreDetailsTitle(null))
+    }
+
+    @Test fun traditionalChineseScoreDetailsTitleSavesTheTotal() = runBlocking {
+        val saved = mutableListOf<Pair<String, Long>>()
+        val engine = object : FakeEngine() {
+            override fun submit(width: Int, height: Int, pixels: IntArray, onResult: (String?) -> Unit) {
+                onResult(if (width == 165) "分數明細" else "46,000")
+            }
+        }
+        val sidecar = RunScoreSidecar(
+            save = { id, value -> saved += id to value },
+            notice = {},
+            engineFactory = { engine },
+            minFrameSpanMillis = 250L,
+        )
+        val image = NativeBitmap.create(1920, 1080)
+        try {
+            sidecar.observe("run:tw-result", LabyrinthEntryPageState.RUN_CLEAR_RESULT, image, 1_000L)
+            sidecar.observe("run:tw-result", LabyrinthEntryPageState.RUN_CLEAR_RESULT, image, 1_350L)
+            sidecar.observe("run:tw-result", LabyrinthEntryPageState.UNKNOWN, image, 1_400L)
+        } finally {
+            sidecar.closeAndJoin()
+            image.recycle()
+        }
+        assertEquals(listOf("run:tw-result" to 46_000L), saved)
     }
 
     @Test fun minFrameSpanRejectsShortCountUpPlateauAndAcceptsSpacedFrames() = runBlocking {

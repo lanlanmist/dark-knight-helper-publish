@@ -35,6 +35,9 @@ data class AccountEditorState(
     val twShortUdid: String = "",
     /** 编辑的台服账号在账号库里已保存三要素（仅提示用，不含凭据原文）。 */
     val twConfigured: Boolean = false,
+    /** 台服引继登录输入（玩家 ID + 引继密码）：仅 UI 本地草稿使用，不落库、不回显。 */
+    val twLoginViewerId: String = "",
+    val twLoginPassword: String = "",
 ) {
     val isEditing: Boolean get() = id != null
 
@@ -42,7 +45,7 @@ data class AccountEditorState(
     val serverChanged: Boolean
         get() = server != null && accountServerChangeRequiresPassword(savedServerId, server)
 
-    // 草稿包含密码与台服三要素，不能随默认 data class toString 进日志。
+    // 草稿包含密码、台服三要素与引继密码，不能随默认 data class toString 进日志。
     override fun toString(): String =
         "AccountEditorState(id=$id, alias=$alias, server=${server?.storageId}, savedServerId=$savedServerId, twConfigured=$twConfigured, REDACTED)"
 }

@@ -37,7 +37,9 @@ data class LabyrinthRerollSettings(
 
     fun validationError(): String? = when {
         LabyrinthRerollOptions.guilds.none { it.guildId == guildId } -> "请选择有效公会"
-        difficulty !in 1..LabyrinthRerollOptions.maxDifficulty -> "难度无效"
+        // 持久化配置按台服上限校验；资源包上限（国服 5 / 台服 10）只在界面与运行时限制可选难度，
+        // 否则已保存的台服难度 6–10 配置在国服资源包下启动时会被判损坏并重置整个策略库。
+        difficulty !in 1..LabyrinthRerollOptions.TW_MAX_DIFFICULTY -> "难度无效"
         valueAllowance !in 0..LabyrinthRerollOptions.MAX_VALUE_ALLOWANCE -> "每区允许少拿格数无效"
         maxAttempts.toIntOrNull() !in 1..LabyrinthRerollOptions.MAX_ATTEMPTS -> "最大尝试次数无效"
         targetScore !in 0L..LabyrinthRerollOptions.MAX_TARGET_SCORE ->

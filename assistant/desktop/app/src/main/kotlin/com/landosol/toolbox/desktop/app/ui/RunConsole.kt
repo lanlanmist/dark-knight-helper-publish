@@ -72,6 +72,7 @@ internal fun RunConsole(
     val history by graph.ux.history.records.collectAsState()
     val catalog by graph.ux.catalog.collectAsState()
     val incidentCount by graph.incidentCount.collectAsState()
+    val settlementShotCount by graph.settlementShotCount.collectAsState()
     val actions = rememberActions(graph)
     val hostWindow = LocalDesktopWindow.current
     val ready = (s.device as? DeviceConnectionState.Ready)?.device
@@ -80,7 +81,7 @@ internal fun RunConsole(
 
     fun exportDiagnostics() {
         actions.run {
-            val file = chooseFile(true, "保存诊断包（含事故现场）", "zip", "limingjie-debug.zip", hostWindow)
+            val file = chooseFile(true, "保存诊断包（含事故现场与结算截图）", "zip", "limingjie-debug.zip", hostWindow)
                 ?: return@run
             graph.request(ControlOps.DIAGNOSTICS_EXPORT, buildJsonObject { put("path", file.absolutePath) })
             actions.message = "诊断包已导出：${file.name}"
@@ -170,7 +171,7 @@ internal fun RunConsole(
                         )
                     }
 
-                    if (s.entry.routeProgress != null || s.entry.alphaRupeeBalance != null || s.entry.combatContext != null || s.entry.scoreTargetStatus != null || incidentCount > 0) {
+                    if (s.entry.routeProgress != null || s.entry.alphaRupeeBalance != null || s.entry.combatContext != null || s.entry.scoreTargetStatus != null || incidentCount > 0 || settlementShotCount > 0) {
                         ConsoleCard("本区域进度与局内状态") {
                             s.entry.routeProgress?.let { route ->
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -223,6 +224,21 @@ internal fun RunConsole(
                                             "事故快照 $incidentCount 条 · 点击导出",
                                             Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                             color = LocalDesktopColors.current.warn,
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
+                                    }
+                                }
+                                if (settlementShotCount > 0) {
+                                    Surface(
+                                        onClick = ::exportDiagnostics,
+                                        shape = MaterialTheme.shapes.small,
+                                        color = toneContainerColor(StatusTone.INFO),
+                                        border = BorderStroke(1.dp, LocalDesktopColors.current.info.copy(alpha = 0.35f)),
+                                    ) {
+                                        Text(
+                                            "结算截图 $settlementShotCount 张 · 点击导出",
+                                            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            color = LocalDesktopColors.current.info,
                                             style = MaterialTheme.typography.labelSmall,
                                         )
                                     }
@@ -777,7 +793,11 @@ internal fun StopReasonCard(
     resumeHint: String? = null,
 ) {
     var details by remember(info) { mutableStateOf(false) }
-    val tone = if (info.title.contains("手动停止")) StatusTone.NEUTRAL else StatusTone.ERROR
+    val tone = when {
+        info.success -> StatusTone.OK
+        info.title.contains("手动停止") -> StatusTone.NEUTRAL
+        else -> StatusTone.ERROR
+    }
     val fg = toneForegroundColor(tone)
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -787,8 +807,8 @@ internal fun StopReasonCard(
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(info.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = if (tone == StatusTone.ERROR) fg else LocalContentColor.current)
-                StatusBadge(if (tone == StatusTone.ERROR) "异常停止" else "已停止", tone = tone)
+                Text(info.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = if (tone == StatusTone.ERROR || tone == StatusTone.OK) fg else LocalContentColor.current)
+                StatusBadge(when (tone) { StatusTone.OK -> "已完成"; StatusTone.ERROR -> "异常停止"; else -> "已停止" }, tone = tone)
             }
             Text(info.reason, style = MaterialTheme.typography.bodyMedium)
             Text(info.advice, color = Muted, style = MaterialTheme.typography.bodySmall)

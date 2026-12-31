@@ -130,6 +130,7 @@ class ControlSessionUi(val port:ControlSessionPort,previous:ControlSessionUi?=nu
     val assets = AppAssets()
     val dataDirectory get()=Path.of(models.value.text("dataDirectory") ?: ".")
     val incidentCount: StateFlow<Int> = field("incidentCount") { it.document["incidentCount"]?.jsonPrimitive?.intOrNull ?: 0 }
+    val settlementShotCount: StateFlow<Int> = field("settlementShotCount") { it.document["settlementShotCount"]?.jsonPrimitive?.intOrNull ?: 0 }
     val notices: StateFlow<List<String>> = listField("notices")
     val gameClientResolution get()=models.value.model("gameClient",GameClientResolution.Unavailable as GameClientResolution)
     val gameClient=field("gameClient"){it.model("gameClient",GameClientResolution.Unavailable as GameClientResolution)}
@@ -376,14 +377,15 @@ class ControlSessionUi(val port:ControlSessionPort,previous:ControlSessionUi?=nu
         fun selectAccount(id:Long){fire(ControlOps.ACCOUNT_SELECT,buildJsonObject{put("id",id)})}
         fun requestDelete(account:AccountListItem){if(!busy)deletion.value=account}
         fun dismissDelete(){deletion.value=null}
-        fun saveEditor(){val value=editor.value ?: return;scope.launch{working.value=true;try{request(ControlOps.ACCOUNT_SAVE,controlArgs("editor" to ControlModelCodec.encode(value)));editor.value=null;message.value=null;twExtractNotice.value=null}catch(cancelled:CancellationException){throw cancelled}catch(e:Exception){message.value=e.message}finally{working.value=false}}}
-        fun extractTwCredentials(){
+        fun saveEditor(){val value=editor.value ?: return;scope.launch{working.value=true;try{request(ControlOps.ACCOUNT_SAVE,controlArgs("editor" to ControlModelCodec.encode(value.copy(twLoginViewerId="",twLoginPassword=""))));editor.value=null;message.value=null;twExtractNotice.value=null}catch(cancelled:CancellationException){throw cancelled}catch(e:Exception){message.value=e.message}finally{working.value=false}}}
+        fun extractTwCredentials(remote:(suspend (String, JsonObject) -> JsonObject)? = null){
             if(busy||working.value)return
             scope.launch{
                 working.value=true;message.value=null
                 twExtractNotice.value="正在从模拟器提取并验证台服三要素（请保持游戏停留在首页，可能需要 1–3 分钟）…"
                 try{
-                    val reply=request(ControlOps.ACCOUNT_TW_EXTRACT)
+                    // 全局数据服务不能执行设备任务：共享模式下由界面传入选中设备会话的请求通道完成提取。
+                    val reply=remote?.invoke(ControlOps.ACCOUNT_TW_EXTRACT,JsonObject(emptyMap()))?:request(ControlOps.ACCOUNT_TW_EXTRACT)
                     val udid=reply["twUdid"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
                     val viewer=reply["twViewerId"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
                     val short=reply["twShortUdid"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
@@ -397,6 +399,29 @@ class ControlSessionUi(val port:ControlSessionPort,previous:ControlSessionUi?=nu
             }
         }
         fun confirmDelete(){val id=deletion.value?.id ?: return;scope.launch{working.value=true;try{request(ControlOps.ACCOUNT_DELETE,buildJsonObject{put("id",id)});deletion.value=null;message.value=null}catch(cancelled:CancellationException){throw cancelled}catch(e:Exception){message.value=e.message}finally{working.value=false}}}
+        /** 用玩家 ID + 引继密码模拟台服登录，成功后把新生成的三要素填入草稿（不自动保存）。 */
+        fun loginTwAccount(){
+            if(busy||working.value)return
+            val current=editor.value ?: return
+            val viewer=current.twLoginViewerId.trim();val password=current.twLoginPassword
+            if(viewer.isEmpty()||password.isEmpty()){message.value="请输入玩家 ID 和引继密码";return}
+            scope.launch{
+                working.value=true;message.value=null
+                twExtractNotice.value="正在模拟台服账号登录（注册游客→引继账号→重新登录校验）…"
+                try{
+                    val reply=request(ControlOps.ACCOUNT_TW_LOGIN,buildJsonObject{put("viewerId",viewer);put("password",password)})
+                    val udid=reply["twUdid"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                    val viewerId=reply["twViewerId"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                    val short=reply["twShortUdid"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                    if(udid.isEmpty()||viewerId.isEmpty()||short.isEmpty())error("台服登录结果不完整，请重试")
+                    val latest=editor.value ?: error("账号草稿已关闭，登录结果未填入，请重新打开编辑")
+                    editor.value=latest.copy(twUdid=udid,twViewerId=viewerId,twShortUdid=short,twLoginPassword="")
+                    publish()
+                    twExtractNotice.value=reply["message"]?.jsonPrimitive?.contentOrNull ?: "台服账号登录成功，三要素已填入草稿，请点击“保存账号”"
+                }catch(cancelled:CancellationException){throw cancelled}catch(e:Exception){twExtractNotice.value=null;message.value=e.message ?: "台服账号登录失败"}
+                finally{working.value=false}
+            }
+        }
     }
     private suspend inline fun <reified T> patch(op:String,before:T,after:T){
         val old=ControlModelCodec.encode(before).jsonObject

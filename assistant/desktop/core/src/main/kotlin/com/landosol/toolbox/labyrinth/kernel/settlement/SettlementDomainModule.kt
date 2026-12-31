@@ -2,6 +2,7 @@ package com.landosol.toolbox.labyrinth.kernel.settlement
 
 import com.landosol.toolbox.automation.AutomationActionResult
 import com.landosol.toolbox.automation.GAME_NOT_FOREGROUND_REASON
+import com.landosol.toolbox.core.logging.AppLogger
 import com.landosol.toolbox.labyrinth.LABYRINTH_ADB_FRAME_INTERVAL_MILLIS
 import com.landosol.toolbox.labyrinth.LabyrinthFallbackTap
 import com.landosol.toolbox.labyrinth.LabyrinthPostBossStage
@@ -62,6 +63,13 @@ internal class SettlementDomainModule(private val runtime: KernelRuntime) : Kern
     var chestObserved: Boolean = false
         private set
 
+    private var scorePageSince = Long.MIN_VALUE
+    private var scoreSeenSince = Long.MIN_VALUE
+    private var scoreSeenValue: Long? = null
+    private var scoreSettled = false
+    private var scoreWaitTimedOut = false
+    private var scoreWaitLogged = false
+
     private data class SettlementActionKey(
         val page: Page,
         val stage: LabyrinthPostBossStage,
@@ -98,11 +106,21 @@ internal class SettlementDomainModule(private val runtime: KernelRuntime) : Kern
         startedAt = Long.MIN_VALUE
         unknownAttempts = 0
         chestObserved = false
+        resetScoreTracking()
         lastPage = null
         observedAt = Long.MIN_VALUE
         pageStable = false
         lastEvent = null
         pending = null
+    }
+
+    private fun resetScoreTracking() {
+        scorePageSince = Long.MIN_VALUE
+        scoreSeenSince = Long.MIN_VALUE
+        scoreSeenValue = null
+        scoreSettled = false
+        scoreWaitTimedOut = false
+        scoreWaitLogged = false
     }
 
     internal fun restoreProgress(
@@ -122,6 +140,7 @@ internal class SettlementDomainModule(private val runtime: KernelRuntime) : Kern
         synchronized(runtime) {
             if (stage != LabyrinthPostBossStage.NONE) return@synchronized null
             startedAt = timestampMillis
+            resetScoreTracking()
             changeStage(LabyrinthPostBossStage.BEFORE_SCORE, lastPage, "final_settlement_started", parentEvent ?: lastEvent)
         }
 
@@ -131,15 +150,72 @@ internal class SettlementDomainModule(private val runtime: KernelRuntime) : Kern
         stableSinceMillis: Long,
         timestampMillis: Long,
         parentEvent: KernelEvent? = null,
+        runResultScore: Long? = null,
     ): SettlementObservation = synchronized(runtime) {
         if (parentEvent != null) lastEvent = parentEvent
         pageStable = postEntryStableFrames >= POST_ENTRY_STABLE_FRAMES && stableSinceMillis != Long.MIN_VALUE &&
             timestampMillis - stableSinceMillis >= LABYRINTH_ADB_FRAME_INTERVAL_MILLIS
-        if (lastPage != page || !pageStable) {
+        val pageChanged = lastPage != page
+        if (pageChanged || !pageStable) {
             revoke("settlement_page_changed")
         }
         lastPage = page
         observedAt = timestampMillis
+        // Mirror LabyrinthRunScoreCollector's confirmation window so a recognized RESULT page stays
+        // open long enough to collect the total (bounded by a timeout when OCR cannot read it).
+        if (page != Page.RUN_CLEAR_RESULT || pageChanged) {
+            if (scorePageSince != Long.MIN_VALUE && page != Page.RUN_CLEAR_RESULT) {
+                AppLogger.i(
+                    LOG_TAG,
+                    "score-page-leave next=${page.name} dwell=${timestampMillis - scorePageSince}ms " +
+                        "seen=${scoreSeenValue ?: "none"} settled=$scoreSettled timedOut=$scoreWaitTimedOut",
+                )
+            }
+            scorePageSince = Long.MIN_VALUE
+            scoreSeenSince = Long.MIN_VALUE
+            scoreSeenValue = null
+            scoreWaitLogged = false
+        }
+        if (page == Page.RUN_CLEAR_RESULT) {
+            if (scorePageSince == Long.MIN_VALUE) {
+                scorePageSince = timestampMillis
+                AppLogger.i(LOG_TAG, "score-page-enter stableFrames=$postEntryStableFrames")
+            }
+            if (runResultScore == null) {
+                if (scoreSeenValue != null) {
+                    AppLogger.i(LOG_TAG, "score-ocr lost previous=${scoreSeenValue}")
+                }
+                scoreSeenValue = null
+                scoreSeenSince = Long.MIN_VALUE
+            } else if (runResultScore != scoreSeenValue) {
+                AppLogger.i(
+                    LOG_TAG,
+                    "score-ocr seen value=$runResultScore previous=${scoreSeenValue ?: "none"} " +
+                        "pageElapsed=${timestampMillis - scorePageSince}ms",
+                )
+                scoreSeenValue = runResultScore
+                scoreSeenSince = timestampMillis
+            }
+            if (!scoreSettled && scoreSeenSince != Long.MIN_VALUE &&
+                timestampMillis - scorePageSince >= SCORE_RESULT_MIN_STABLE_MILLIS &&
+                timestampMillis - scoreSeenSince >= SCORE_CONFIRM_HOLD_MILLIS) {
+                scoreSettled = true
+                AppLogger.i(
+                    LOG_TAG,
+                    "score-settled value=$scoreSeenValue pageElapsed=${timestampMillis - scorePageSince}ms " +
+                        "held=${timestampMillis - scoreSeenSince}ms",
+                )
+            }
+            if (!scoreWaitTimedOut && timestampMillis - scorePageSince >= SCORE_RESULT_WAIT_TIMEOUT_MILLIS) {
+                scoreWaitTimedOut = true
+                scoreWaitLogged = false
+                AppLogger.w(
+                    LOG_TAG,
+                    "score-wait-timeout pageElapsed=${timestampMillis - scorePageSince}ms " +
+                        "seen=${scoreSeenValue ?: "none"} settled=$scoreSettled",
+                )
+            }
+        }
         if ((stage == LabyrinthPostBossStage.SCORE_RESULT || stage == LabyrinthPostBossStage.CHEST_SEQUENCE) &&
             (page == Page.RUN_CLEAR_CHEST_ANIMATION || page == Page.RUN_CLEAR_CHEST_RESULT)
         ) {
@@ -201,6 +277,19 @@ internal class SettlementDomainModule(private val runtime: KernelRuntime) : Kern
             !pageStable || pending != null
         ) {
             return@synchronized waitForTap("等待当前结算页面及动作状态确认")
+        }
+        if (page == Page.RUN_CLEAR_RESULT && stage == LabyrinthPostBossStage.SCORE_RESULT &&
+            !scoreSettled && !scoreWaitTimedOut
+        ) {
+            if (!scoreWaitLogged) {
+                scoreWaitLogged = true
+                AppLogger.i(
+                    LOG_TAG,
+                    "score-wait begin seen=${scoreSeenValue ?: "none"} " +
+                        "pageElapsed=${(observedAt - scorePageSince).coerceAtLeast(0)}ms",
+                )
+            }
+            return@synchronized waitForTap("等待最终得分识别")
         }
         val ownsAnimation = stage == LabyrinthPostBossStage.BEFORE_SCORE ||
             stage == LabyrinthPostBossStage.CHEST_SEQUENCE
@@ -298,6 +387,10 @@ internal class SettlementDomainModule(private val runtime: KernelRuntime) : Kern
             }
             result is AutomationActionResult.Executed -> when (action.kind) {
                 ActionKind.CLOSE_FINAL_SCORE -> {
+                    AppLogger.i(
+                        LOG_TAG,
+                        "final-score-closed seen=${scoreSeenValue ?: "none"} settled=$scoreSettled timedOut=$scoreWaitTimedOut",
+                    )
                     unknownAttempts = 0
                     changeStage(LabyrinthPostBossStage.CHEST_SEQUENCE, lastPage, "final_score_closed")
                 }
@@ -388,8 +481,14 @@ internal class SettlementDomainModule(private val runtime: KernelRuntime) : Kern
     }
 
     private companion object {
+        const val LOG_TAG = "Settlement"
         const val FINAL_HOME_RETURN_TIMEOUT_MILLIS = 20_000L
         const val POST_ENTRY_STABLE_FRAMES = 2
+        /** Longest wait for the result total before closing the RESULT page anyway. */
+        const val SCORE_RESULT_WAIT_TIMEOUT_MILLIS = 4_000L
+        /** LabyrinthRunScoreCollector requires the RESULT page for 2 s and the total for 1 s. */
+        const val SCORE_RESULT_MIN_STABLE_MILLIS = 2_000L
+        const val SCORE_CONFIRM_HOLD_MILLIS = 1_000L
         const val POST_ENTRY_ANCHOR_MIN_SCORE = 0.45
         val ANIMATION_PAGES = setOf(
             Page.RUN_CLEAR_CONGRATULATIONS,

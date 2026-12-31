@@ -353,7 +353,7 @@ internal fun SettingsPage(
                     }
                     SettingsGroup.NETWORK -> Panel("网络与窗口") {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            val systemProxyTip = "默认。跟随 Windows 系统静态代理发起协议请求；遇代理异常时可切「直连」。"
+                            val systemProxyTip = "默认。跟随 Windows 系统静态代理发起协议请求；遇代理异常时可切「直连」或「自定义代理」。"
                             DesktopTooltip(systemProxyTip, modifier = Modifier.weight(1f)) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     RadioButton(saved.networkMode == NetworkMode.SYSTEM, { actions.run { graph.settings.update { it.copy(networkMode = NetworkMode.SYSTEM) } } })
@@ -368,8 +368,48 @@ internal fun SettingsPage(
                                 }
                             }
                         }
-                        Text("支持静态系统代理；Java 不支持 PAC 自动配置脚本。模式切换后对新请求生效。", color = Muted, fontSize = 12.5.sp)
-                        OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { actions.run { networkResult = graph.messageRequest(ControlOps.NETWORK_TEST) } }, enabled = !actions.working) { Text("测试 SDK 连通性") }
+                        val manualTip = "使用本机代理客户端提供的 HTTP 端口发起协议请求（例如 127.0.0.1:10809）；仅 http/https 走代理，其余连接保持直连。"
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(saved.networkMode == NetworkMode.MANUAL, { actions.run { graph.settings.update { it.copy(networkMode = NetworkMode.MANUAL) } } })
+                            DesktopTooltipLabel("自定义代理", manualTip, modifier = Modifier.weight(1f))
+                        }
+                        var proxyHost by remember(saved.proxyHost) { mutableStateOf(saved.proxyHost) }
+                        var proxyPort by remember(saved.proxyPort) { mutableStateOf(saved.proxyPort?.toString().orEmpty()) }
+                        var proxyError by remember { mutableStateOf<String?>(null) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                proxyHost,
+                                { proxyHost = it },
+                                label = { Text("代理 IP 或主机名") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            OutlinedTextField(
+                                proxyPort,
+                                { proxyPort = it.filter(Char::isDigit).take(5) },
+                                label = { Text("端口") },
+                                singleLine = true,
+                                modifier = Modifier.width(120.dp),
+                            )
+                            Button(shape = MaterialTheme.shapes.small, onClick = {
+                                val host = proxyHost.trim()
+                                val port = proxyPort.trim().toIntOrNull()
+                                when {
+                                    host.isBlank() || host.any { it.isWhitespace() } -> proxyError = "请输入有效的代理 IP 或主机名"
+                                    port == null || port !in 1..65535 -> proxyError = "端口须为 1–65535"
+                                    else -> {
+                                        proxyError = null
+                                        actions.run { graph.settings.update { it.copy(networkMode = NetworkMode.MANUAL, proxyHost = host, proxyPort = port) } }
+                                    }
+                                }
+                            }, enabled = !actions.working) { Text("保存代理") }
+                        }
+                        proxyError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.5.sp) }
+                        if (saved.networkMode == NetworkMode.MANUAL) {
+                            Detail("当前代理", if (saved.proxyHost.isBlank() || saved.proxyPort == null) "未配置（直连）" else "${saved.proxyHost}:${saved.proxyPort}")
+                        }
+                        Text("支持静态系统代理与自定义 HTTP 代理；Java 不支持 PAC 自动配置脚本。模式切换后对新请求生效。", color = Muted, fontSize = 12.5.sp)
+                        OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { actions.run { networkResult = graph.messageRequest(ControlOps.NETWORK_TEST) } }, enabled = !actions.working) { Text("测试网络连通性") }
                         Message(networkResult)
                         Text("有运行中任务或未保存改动时弹窗确认：停止全部并退出，或最小化到托盘继续；均为空闲且已保存时直接退出。关闭单个标签只影响该标签。", fontSize = 12.5.sp, color = Muted)
                     }
@@ -462,6 +502,7 @@ internal fun DiagnosticsPage(graph: ControlSessionUi, targetLabel: String? = nul
     val ocr by graph.ocr.status.collectAsState()
     val ocrTelemetry by graph.ocr.telemetry.collectAsState()
     val incidentCount by graph.incidentCount.collectAsState()
+    val settlementShotCount by graph.settlementShotCount.collectAsState()
     val revision by graph.log.revision.collectAsState()
     val connection by graph.port.connection.collectAsState()
     val visible = LocalControlVisible.current
@@ -518,13 +559,17 @@ internal fun DiagnosticsPage(graph: ControlSessionUi, targetLabel: String? = nul
                     if (incidentCount > 0) "事故快照 $incidentCount 条" else "事故快照 0 条",
                     tone = if (incidentCount > 0) StatusTone.WARN else StatusTone.NEUTRAL,
                 )
+                StatusBadge(
+                    if (settlementShotCount > 0) "结算截图 $settlementShotCount 张" else "结算截图 0 张",
+                    tone = if (settlementShotCount > 0) StatusTone.INFO else StatusTone.NEUTRAL,
+                )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     shape = MaterialTheme.shapes.small,
                     onClick = {
                         actions.run {
-                            chooseFile(true, "保存诊断包（含事故现场）", "zip", "limingjie-debug.zip", hostWindow)?.let { target ->
+                            chooseFile(true, "保存诊断包（含事故现场与结算截图）", "zip", "limingjie-debug.zip", hostWindow)?.let { target ->
                                 graph.request(ControlOps.DIAGNOSTICS_EXPORT, buildJsonObject { put("path", target.absolutePath) })
                                 actions.message = "诊断包已导出：${target.name}"
                             }

@@ -198,7 +198,8 @@ class LabyrinthMapHudResolver(
             for (c in text) {
                 when {
                     c in '0'..'9' -> sb.append(c)
-                    c == ',' || c == '\uFF0C' || c.isWhitespace() -> {}
+                    // Padded crops often read the thousands comma as a period; balances are whole numbers.
+                    c == ',' || c == '\uFF0C' || c == '.' || c == '\uFF0E' || c.isWhitespace() -> {}
                     else -> return null
                 }
             }

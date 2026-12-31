@@ -225,6 +225,8 @@ tasks.register<Zip>("packagePortableZip") {
     isReproducibleFileOrder = true
     isZip64 = true
     from(optimizedAppImageDir) { into("LimingjieAssistant") }
+    // TW launcher sits beside the app folder so DK_RESOURCE_PACK=tw-sonet is always set.
+    from(rootProject.file("../launcher/启动台服.bat")) { into("") }
     from(listOf(rootProject.file("../docs/USER-GUIDE.md"), rootProject.file("../LICENSE"), rootProject.file("../THIRD_PARTY_NOTICES.md"))) { into("LimingjieAssistant") }
     from(rootProject.file("licenses")) { into("LimingjieAssistant/licenses") }
     from(rootProject.file("device/licenses")) { into("LimingjieAssistant/licenses/MaaTouch") }
@@ -238,7 +240,7 @@ tasks.register<Zip>("packagePortableZip") {
         check(optimizedAppImageDir.get().file("models/$bundledBattleModelName/manifest.json").asFile.isFile) {
             "Bundled battle model $bundledBattleModelName is missing from app image"
         }
-        listOf("../docs/USER-GUIDE.md", "../LICENSE", "../THIRD_PARTY_NOTICES.md", "licenses/DEPENDENCIES.md", "ocr/MODELS.md").forEach {
+        listOf("../docs/USER-GUIDE.md", "../LICENSE", "../THIRD_PARTY_NOTICES.md", "../launcher/启动台服.bat", "licenses/DEPENDENCIES.md", "ocr/MODELS.md").forEach {
             check(rootProject.file(it).isFile) { "Missing distribution notice: $it" }
         }
         val inventory = rootProject.file("licenses/DEPENDENCIES.md").readText()

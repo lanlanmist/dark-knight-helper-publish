@@ -1,4 +1,5 @@
-name: Windows Desktop CI
+name: Windows desktop CI
+
 run-name: Windows desktop · ${{ github.ref_name }} · ${{ github.event_name }}
 
 on:
@@ -6,18 +7,18 @@ on:
     branches: [main]
     tags: ['v*', 'desktop-v*']
     paths: &desktop-paths
-      - 'desktop/**'
-      - '!desktop/**/*.md'
-      - 'desktop/licenses/**'
-      - 'desktop/device/licenses/**'
-      - 'desktop/ocr/licenses/**'
-      - 'desktop/ocr/MODELS.md'
-      - 'docs/USER-GUIDE.md'
-      - 'LICENSE'
-      - 'THIRD_PARTY_NOTICES.md'
-      - '.gitattributes'
-      - '.github/workflows/desktop-ci.yml'
-      - '.github/scripts/ci-summary.py'
+      - 'assistant/desktop/**'
+      - '!assistant/desktop/**/*.md'
+      - 'assistant/desktop/licenses/**'
+      - 'assistant/desktop/device/licenses/**'
+      - 'assistant/desktop/ocr/licenses/**'
+      - 'assistant/desktop/ocr/MODELS.md'
+      - 'assistant/launcher/**'
+      - 'assistant/docs/USER-GUIDE.md'
+      - 'assistant/LICENSE'
+      - 'assistant/THIRD_PARTY_NOTICES.md'
+      - 'assistant/.gitattributes'
+      - '.github/**'
   pull_request:
     paths: *desktop-paths
   workflow_dispatch:
@@ -36,7 +37,7 @@ on:
         default: false
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: windows-desktop-${{ github.event.pull_request.number || github.ref }}
@@ -46,7 +47,7 @@ jobs:
   windows:
     name: Windows x64 verification
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         shell: pwsh
@@ -62,9 +63,9 @@ jobs:
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
         run: |
-          $source = Get-Content -Raw -Encoding UTF8 desktop/build.gradle.kts
+          $source = Get-Content -Raw -Encoding UTF8 assistant/desktop/build.gradle.kts
           $match = [regex]::Match($source, 'version\s*=\s*"(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)"')
-          if (-not $match.Success) { throw 'Desktop version is missing from desktop/build.gradle.kts' }
+          if (-not $match.Success) { throw 'Desktop version is missing from assistant/desktop/build.gradle.kts' }
           $version = $match.Groups[1].Value
           if ($env:REF_TYPE -eq 'tag' -and $env:REF_NAME -notin @("v$version", "desktop-v$version")) {
             throw "Release tag must match v$version or desktop-v$version"
@@ -112,7 +113,7 @@ jobs:
             $tasks += @(':app:packagePortableZip', "-PlimingjieNnBundleDir=$env:MODEL_BUNDLE", "-Dlimingjie.nn.bundle=$env:MODEL_BUNDLE")
             if ($env:FULL_CHECKS -eq 'true') { $tasks += '-PincludePackagedRuntime' }
           }
-          & desktop/gradlew.bat -p desktop @tasks --build-cache --no-daemon --max-workers=2 --stacktrace --console=plain
+          & assistant/desktop/gradlew.bat -p assistant/desktop @tasks --build-cache --no-daemon --max-workers=2 --stacktrace --console=plain
           if ($LASTEXITCODE -ne 0) { throw 'Desktop checks or packaging failed; see the step log and summary' }
       - name: Portable runtime self-test on request
         if: inputs.full_checks == true && (inputs.package_candidate == true || startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v'))
@@ -121,7 +122,7 @@ jobs:
           DESKTOP_VERSION: ${{ steps.metadata.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $archive = Join-Path 'desktop/app/build/dist' $env:ARCHIVE_NAME
+          $archive = Join-Path 'assistant/desktop/app/build/dist' $env:ARCHIVE_NAME
           $destination = Join-Path $env:RUNNER_TEMP '桌面验证 目录'
           Expand-Archive -LiteralPath $archive -DestinationPath $destination
           $launcher = Join-Path $destination 'LimingjieAssistant/LimingjieAssistant.exe'
@@ -137,7 +138,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           DESKTOP_VERSION: ${{ steps.metadata.outputs.version }}
-        run: python .github/scripts/ci-summary.py --client 'Windows desktop x64' --version "$env:DESKTOP_VERSION" --root desktop --self-test "$env:RUNNER_TEMP/桌面验证 目录/self-test.json"
+        run: python .github/scripts/ci-summary.py --client 'Windows desktop x64' --version "$env:DESKTOP_VERSION" --root assistant/desktop --self-test "$env:RUNNER_TEMP/桌面验证 目录/self-test.json"
       - name: Upload desktop reports on request
         if: ${{ !cancelled() && inputs.upload_reports == true }}
         uses: actions/upload-artifact@v4
@@ -146,8 +147,8 @@ jobs:
           retention-days: 7
           compression-level: 9
           path: |
-            desktop/**/build/reports/
-            desktop/**/build/test-results/
+            assistant/desktop/**/build/reports/
+            assistant/desktop/**/build/test-results/
             ${{ runner.temp }}/桌面验证 目录/self-test.json
       - name: Upload Windows candidate
         if: success() && (inputs.package_candidate == true || startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v'))
@@ -158,5 +159,28 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           path: |
-            desktop/app/build/dist/${{ steps.metadata.outputs.archive }}
-            desktop/app/build/dist/${{ steps.metadata.outputs.archive }}.sha256
+            assistant/desktop/app/build/dist/${{ steps.metadata.outputs.archive }}
+            assistant/desktop/app/build/dist/${{ steps.metadata.outputs.archive }}.sha256
+      - name: Publish GitHub Release
+        if: success() && startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.metadata.outputs.version }}
+          ARCHIVE_NAME: ${{ steps.metadata.outputs.archive }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $assetDir = 'assistant/desktop/app/build/dist'
+          $assets = @((Join-Path $assetDir $env:ARCHIVE_NAME), (Join-Path $assetDir ($env:ARCHIVE_NAME + '.sha256')))
+          foreach ($asset in $assets) {
+            if (-not (Test-Path -LiteralPath $asset)) { throw "Missing release asset: $asset" }
+          }
+          $prerelease = @()
+          if ($env:VERSION -match '-') { $prerelease = @('--prerelease') }
+          & gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            & gh release upload $env:TAG @assets --clobber
+          } else {
+            & gh release create $env:TAG @assets --title $env:TAG --generate-notes --verify-tag @prerelease
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Publishing the GitHub Release failed' }

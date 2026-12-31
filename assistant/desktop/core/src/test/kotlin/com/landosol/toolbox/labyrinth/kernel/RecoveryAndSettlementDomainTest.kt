@@ -201,52 +201,57 @@ class RecoveryAndSettlementDomainTest {
     fun settlementFinishesOnlyAfterScoreChestItemAndStableIdleHome() {
         val page = Page.RUN_CLEAR_RESULT
         val frameEvent = runtime.emit(KernelDomain.ENTRY, K.FRAME_OBSERVED, FrameObservedPayload(page.name, 1_000), root)
-        val observed = settlement.onPageObserved(page, 2, 750, 1_000, parentEvent = frameEvent)
+        val observed = settlement.onPageObserved(page, 2, 750, 1_000, parentEvent = frameEvent, runResultScore = 46_000)
         assertEquals(frameEvent.eventSeq, observed.event?.causeEventSeq)
-        val score = settlement.planTap(frame(page), page, WIDTH, HEIGHT, 0, 6, null)
+        // The result page stays open until the confirmed total completes the collector's stability window.
+        val waiting = settlement.planTap(frame(page, runResultScore = 46_000), page, WIDTH, HEIGHT, 0, 6, null)
+        assertEquals(Stage.SCORE_RESULT, settlement.stage)
+        assertTrue(waiting.decision is KernelDecision.Wait)
+        settlement.onPageObserved(page, 2, 750, 3_000, runResultScore = 46_000)
+        val score = settlement.planTap(frame(page, runResultScore = 46_000), page, WIDTH, HEIGHT, 0, 6, null)
         assertEquals(Stage.SCORE_RESULT, settlement.stage)
         assertEquals(ActionKind.CLOSE_FINAL_SCORE, score.tapPlan?.kind)
-        val scoreReceipt = commit(score, 1_000)
+        val scoreReceipt = commit(score, 3_000)
         assertEquals(Stage.CHEST_SEQUENCE, settlement.stage)
 
-        settlement.onPageObserved(page, 1, 1_050, 1_050)
+        settlement.onPageObserved(page, 1, 3_050, 3_050)
         assertEquals(Stage.CHEST_SEQUENCE, settlement.stage)
         assertFalse(settlement.chestObserved)
         assertNull(settlement.planTap(frame(page), page, WIDTH, HEIGHT, 0, 6, null).tapPlan)
 
-        for ((count, at) in listOf(2 to 1_150L, 3 to 1_250L)) {
-            settlement.onPageObserved(page, count, 1_050, at)
+        for ((count, at) in listOf(2 to 3_150L, 3 to 3_250L)) {
+            settlement.onPageObserved(page, count, 3_050, at)
             assertEquals(Stage.CHEST_SEQUENCE, settlement.stage)
             assertNull(settlement.planTap(frame(page), page, WIDTH, HEIGHT, 0, 6, null).tapPlan)
         }
-        val stillScore = observeAndPlan(Page.RUN_CLEAR_RESULT, 1_300)
+        val stillScore = observeAndPlan(Page.RUN_CLEAR_RESULT, 3_300)
         assertEquals(Stage.SCORE_RESULT, settlement.stage)
         assertEquals(ActionKind.CLOSE_FINAL_SCORE, stillScore.tapPlan?.kind)
-        val chest = observeAndPlan(Page.RUN_CLEAR_CHEST_ANIMATION, 1_600)
-        assertFalse(requireNotNull(stillScore.permit).isCurrent(1_600))
+        val chest = observeAndPlan(Page.RUN_CLEAR_CHEST_ANIMATION, 3_600)
+        assertFalse(requireNotNull(stillScore.permit).isCurrent(3_600))
         assertEquals(Stage.CHEST_SEQUENCE, settlement.stage)
         assertTrue(settlement.chestObserved)
         assertEquals(ActionKind.ADVANCE_FINAL_SETTLEMENT, chest.tapPlan?.kind)
-        commit(chest, 1_600)
+        commit(chest, 3_600)
 
-        assertNull(observeAndPlan(Page.RUN_CLEAR_RESULT, 1_900).tapPlan)
+        assertNull(observeAndPlan(Page.RUN_CLEAR_RESULT, 3_900).tapPlan)
         assertEquals(Stage.CHEST_SEQUENCE, settlement.stage)
 
-        val chestResult = observeAndPlan(Page.RUN_CLEAR_CHEST_RESULT, 2_200)
+        val chestResult = observeAndPlan(Page.RUN_CLEAR_CHEST_RESULT, 4_200)
         assertEquals(LabyrinthFallbackTap.BOTTOM_CENTER.rect(WIDTH, HEIGHT), chestResult.tapPlan?.rect)
-        commit(chestResult, 2_200)
-        val item = observeAndPlan(Page.ITEM_REWARD, 2_500)
+        commit(chestResult, 4_200)
+        val item = observeAndPlan(Page.ITEM_REWARD, 4_500)
         assertEquals(Stage.FINAL_ITEM_REWARD, settlement.stage)
         assertEquals(ActionKind.CLOSE_FINAL_ITEM, item.tapPlan?.kind)
-        val itemReceipt = commit(item, 2_501)
+        val itemReceipt = commit(item, 4_501)
         assertEquals(Stage.WAITING_FOR_DAWN_HOME, settlement.stage)
-        assertEquals(2_501L, settlement.startedAt)
-        assertTrue(settlement.onPageObserved(Page.DAWN_REALM_HOME_ACTIVE, 2, 2_600, 2_850).decision is KernelDecision.Wait)
+        assertEquals(4_501L, settlement.startedAt)
+        assertTrue(settlement.onPageObserved(Page.DAWN_REALM_HOME_ACTIVE, 2, 4_600, 4_850).decision is KernelDecision.Wait)
         for (count in 1..3) {
-            val at = 2_900L + (count - 1) * 100L
-            assertTrue(settlement.onPageObserved(Page.DAWN_REALM_HOME_IDLE, count, 2_900, at).decision is KernelDecision.Wait)
+            val at = 4_900L + (count - 1) * 100L
+            assertTrue(settlement.onPageObserved(Page.DAWN_REALM_HOME_IDLE, count, 4_900, at).decision is KernelDecision.Wait)
         }
-        val finish = settlement.onPageObserved(Page.DAWN_REALM_HOME_IDLE, 4, 2_900, 3_150)
+        val finish = settlement.onPageObserved(Page.DAWN_REALM_HOME_IDLE, 4, 4_900, 5_150)
         assertTrue((finish.decision as KernelDecision.FinishRun).cleared)
         val chain = assertCausalChain(requireNotNull(finish.event))
         assertTrue(frameEvent in chain)
@@ -254,6 +259,20 @@ class RecoveryAndSettlementDomainTest {
         assertTrue(itemReceipt in chain)
         assertEquals("final_item_closed", chain[chain.lastIndex - 1].reasonCode)
         assertTrue(runtime.log.filter(domain = KernelDomain.SETTLEMENT, kind = K.PERMIT_REVOKED).isNotEmpty())
+    }
+
+    @Test
+    fun scoreResultWaitsForRecognizedScoreAndStillClosesAfterWaitTimeout() {
+        val page = Page.RUN_CLEAR_RESULT
+        settlement.onPageObserved(page, 2, 750, 1_000)
+        assertTrue(settlement.planTap(frame(page), page, WIDTH, HEIGHT, 0, 6, null).decision is KernelDecision.Wait)
+        settlement.onPageObserved(page, 3, 750, 3_000)
+        assertTrue(settlement.planTap(frame(page), page, WIDTH, HEIGHT, 0, 6, null).decision is KernelDecision.Wait)
+        settlement.onPageObserved(page, 4, 750, 5_000)
+        val plan = settlement.planTap(frame(page), page, WIDTH, HEIGHT, 0, 6, null)
+        assertEquals(ActionKind.CLOSE_FINAL_SCORE, plan.tapPlan?.kind)
+        commit(plan, 5_000)
+        assertEquals(Stage.CHEST_SEQUENCE, settlement.stage)
     }
 
     @Test
@@ -281,9 +300,14 @@ class RecoveryAndSettlementDomainTest {
     fun `settlement recovers when the unmatched final item popup is dismissed back to idle dawn home`() {
         // 2026-12-29 run40: the final 取得道具 variant read as UNKNOWN, fallback probes closed it,
         // and the idle dawn home returned while the stage stayed CHEST_SEQUENCE forever.
-        val score = observeAndPlan(Page.RUN_CLEAR_RESULT, 1_000)
+        val page = Page.RUN_CLEAR_RESULT
+        settlement.onPageObserved(page, 2, 750, 1_000, runResultScore = 46_000)
+        assertTrue(settlement.planTap(frame(page, runResultScore = 46_000), page, WIDTH, HEIGHT, 0, 6, null)
+            .decision is KernelDecision.Wait)
+        settlement.onPageObserved(page, 2, 750, 3_000, runResultScore = 46_000)
+        val score = settlement.planTap(frame(page, runResultScore = 46_000), page, WIDTH, HEIGHT, 0, 6, null)
         assertEquals(ActionKind.CLOSE_FINAL_SCORE, score.tapPlan?.kind)
-        val receipt = commit(score, 1_000)
+        val receipt = commit(score, 3_000)
         assertEquals(Stage.CHEST_SEQUENCE, settlement.stage)
 
         val probe = observeAndPlan(Page.UNKNOWN, 30_000, attempts = 3, maxAttempts = 40)
@@ -414,6 +438,7 @@ class RecoveryAndSettlementDomainTest {
         page: Page,
         matches: Map<String, EntryAnchorMatch> = emptyMap(),
         scores: Map<String, Double> = emptyMap(),
+        runResultScore: Long? = null,
     ) = LabyrinthEntryFrameResult(
         observation = LabyrinthEntryPageObservation(
             state = page,
@@ -426,6 +451,7 @@ class RecoveryAndSettlementDomainTest {
         anchorMatches = matches,
         frameWidth = WIDTH,
         frameHeight = HEIGHT,
+        runResultScore = runResultScore,
     )
 
     private companion object {
