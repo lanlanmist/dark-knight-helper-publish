@@ -175,12 +175,12 @@ jobs:
           foreach ($asset in $assets) {
             if (-not (Test-Path -LiteralPath $asset)) { throw "Missing release asset: $asset" }
           }
-          $prerelease = @()
-          if ($env:VERSION -match '-') { $prerelease = @('--prerelease') }
           & gh release view $env:TAG *> $null
           if ($LASTEXITCODE -eq 0) {
             & gh release upload $env:TAG @assets --clobber
+            if ($LASTEXITCODE -ne 0) { throw 'Updating the GitHub Release assets failed' }
+            & gh release edit $env:TAG --prerelease=false --latest
           } else {
-            & gh release create $env:TAG @assets --title $env:TAG --generate-notes --verify-tag @prerelease
+            & gh release create $env:TAG @assets --title $env:TAG --generate-notes --verify-tag --latest
           }
           if ($LASTEXITCODE -ne 0) { throw 'Publishing the GitHub Release failed' }
