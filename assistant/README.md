@@ -37,7 +37,7 @@ assistant\desktop\gradlew.bat -p assistant\desktop :app:packagePortableZip -Plim
 ```
 
 - 便携包内置并逐文件校验 `LimingjieNN` 双塔 ONNX 战斗模型包（`r3_v3_a128_b128_dist4_s45`）；默认读取 `../LimingjieNN`，也可用 `-PlimingjieNnBundleDir=<目录>` 或环境变量 `LIMINGJIE_NN_BUNDLE` 指定。
-- `packagePortableZip` 会把 `launcher/启动台服.bat` 放到 ZIP 根目录，并校验包体小于 100 MB 与依赖许可清单。
+- `packagePortableZip` 会把 `launcher/启动台服.bat` 放到 ZIP 根目录，并校验包体小于 2 GB 与依赖许可清单。
 - 运行时自检：`assistant\desktop\gradlew.bat -p assistant\desktop :app:packagePortableZip -PincludePackagedRuntime`，或直接执行 `LimingjieAssistant.exe --self-test --report report.json --data-dir <目录>`。
 - OCR 离线评估用 `-PincludeOcrEval` 加入 `check`。
 - 云端 Windows 工作流位于仓库根 `.github/workflows/desktop-ci.yml`：推送到 `main`/PR 运行 `check`；推送 `v<version>` 或 `desktop-v<version>` 标签会打包并创建 GitHub Release。

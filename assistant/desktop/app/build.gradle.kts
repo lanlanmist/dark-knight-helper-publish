@@ -213,8 +213,8 @@ fun recompressZipBest(archive: File, temporary: File) {
 
 val portableName = "LimingjieAssistant-desktop-${project.version}-win-x64.zip"
 val portableChecksum = layout.buildDirectory.file("dist/$portableName.sha256")
-// Gitee Release single-attachment limit is 100,000,000 bytes (100 MB decimal).
-val maxPortableZipBytes = 100_000_000L
+// GitHub Releases accept attachment files up to 2 GB; keep the guard below that limit.
+val maxPortableZipBytes = 2_000_000_000L
 tasks.register<Zip>("packagePortableZip") {
     group = "distribution"
     description = "Builds the optimized Windows app image and portable ZIP with runtime, notices, and checksum."
@@ -265,7 +265,7 @@ tasks.register<Zip>("packagePortableZip") {
             maxPortableZipBytes,
         )
         check(sizeBytes < maxPortableZipBytes) {
-            "Portable ZIP exceeds 100 MB (100,000,000 bytes) release limit: $sizeBytes bytes (${archive.name})"
+            "Portable ZIP exceeds 2 GB (2,000,000,000 bytes) release limit: $sizeBytes bytes (${archive.name})"
         }
         val digest = MessageDigest.getInstance("SHA-256")
         archive.inputStream().buffered().use { input ->

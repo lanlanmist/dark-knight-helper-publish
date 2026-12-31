@@ -224,7 +224,7 @@ assistant\desktop\gradlew.bat -p assistant\desktop check
 assistant\desktop\gradlew.bat -p assistant\desktop :app:packagePortableZip -PlimingjieNnBundleDir=<模型 bundle 目录>
 ```
 
-- 打包任务会把 `assistant/launcher/启动台服.bat` 放在 ZIP 根目录，并校验便携包小于 100 MB、核对依赖清单与模型文件 SHA-256；模型 bundle（`r3_v3_a128_b128_dist4_s45`）可从 [LimingjieNN](https://github.com/Flysky701/LimingjieNN) 获取，也可用环境变量 `LIMINGJIE_NN_BUNDLE` 指定。
+- 打包任务会把 `assistant/launcher/启动台服.bat` 放在 ZIP 根目录，并校验便携包小于 2 GB、核对依赖清单与模型文件 SHA-256；模型 bundle（`r3_v3_a128_b128_dist4_s45`）可从 [LimingjieNN](https://github.com/Flysky701/LimingjieNN) 获取，也可用环境变量 `LIMINGJIE_NN_BUNDLE` 指定。
 - 完整验证、OCR 离线评估与打包运行时自检的参数见[开发说明](assistant/docs/DEVELOPMENT.md)。
 - 云端流程：推送到 `main` 或提交 PR 会运行 Windows 检查；推送与 `assistant/desktop/build.gradle.kts` 中 `version` 对应的标签（`v<版本>` 或 `desktop-v<版本>`）会运行检查、打包便携 ZIP 并自动创建 GitHub Release（带 `-` 的版本标记为 pre-release）。也可在 Actions 中手动触发 `workflow_dispatch` 打包候选包。
 
