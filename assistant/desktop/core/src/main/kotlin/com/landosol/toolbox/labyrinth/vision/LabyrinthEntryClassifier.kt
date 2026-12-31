@@ -152,11 +152,17 @@ class LabyrinthEntryPageClassifier(
             nodeLeftControlScore,
             nodeRightControlScore,
         )
-        val nodeMapViewScore = minimum(
-            nodeLeftControlScore,
-            nodeRightControlScore,
-            (1.0 - nodeHeaderScore).coerceIn(0.0, 1.0),
-        )
+        // The map header is painted over a moving 3D background; its gradient correlation can
+        // drift toward 0.5 when the camera pans even though the title is plainly visible. The
+        // old continuous `1 - header` term put NODE_MAP_VIEW at 0.5 in that case and made the
+        // two map states tie inside minMargin, turning a normal map frame into UNKNOWN (which
+        // then stalled the run until the unknown-page timeout). Header presence is a binary
+        // partition: >= minScore means NODE_SELECTION, below it only NODE_MAP_VIEW competes.
+        val nodeMapViewScore = if (nodeHeaderScore < minScore) {
+            minimum(nodeLeftControlScore, nodeRightControlScore)
+        } else {
+            0.0
+        }
         val stateScores = linkedMapOf(
             LabyrinthEntryPageState.TITLE_WAITING_TAP to minimum(
                 anchorScores[EntryAnchorId.TITLE_LOGO],

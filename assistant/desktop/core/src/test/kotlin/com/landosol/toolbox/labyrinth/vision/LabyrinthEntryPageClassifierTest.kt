@@ -389,6 +389,38 @@ class LabyrinthEntryPageClassifierTest {
         assertEquals(LabyrinthEntryPageState.DAWN_REALM_HOME_ACTIVE, activeDawnHome.state)
     }
 
+    @Test
+    fun `map header drift near half score stays node selection instead of tying with map view`() {
+        // 2026-12-31 live run: after the camera panned the TW map header template scored 0.502
+        // while the bottom controls scored >0.94. The old 1 - header map-view term scored 0.498
+        // and the 0.004 margin collapsed the page to UNKNOWN, stalling the run until timeout.
+        val result = classifier.classify(
+            scores(
+                EntryAnchorId.NODE_HEADER_STANDARD to 0.502,
+                EntryAnchorId.NODE_CHARACTERS_STANDARD to 0.946,
+                EntryAnchorId.NODE_RELICS_STANDARD to 0.970,
+                EntryAnchorId.NODE_RETREAT_STANDARD to 0.996,
+                EntryAnchorId.NODE_RETURN_STANDARD to 0.997,
+            ),
+        )
+
+        assertEquals(LabyrinthEntryPageState.NODE_SELECTION, result.state)
+        assertTrue("scores=${result.stateScores}", result.confidence >= 0.50)
+    }
+
+    @Test
+    fun `map controls without a trustworthy header still resolve as map view`() {
+        val result = classifier.classify(
+            scores(
+                EntryAnchorId.NODE_HEADER_STANDARD to 0.44,
+                EntryAnchorId.NODE_CHARACTERS_STANDARD to 0.946,
+                EntryAnchorId.NODE_RETURN_STANDARD to 0.997,
+            ),
+        )
+
+        assertEquals(LabyrinthEntryPageState.NODE_MAP_VIEW, result.state)
+    }
+
     private fun scores(vararg values: Pair<String, Double>): LabyrinthAnchorScores =
         LabyrinthAnchorScores(values.toMap())
 }
