@@ -21,10 +21,23 @@ data class LabyrinthRelicRewardObservation(
 )
 
 internal object LabyrinthRelicRewardText {
-    private val currencyNames = setOf("阿尔法金币", "阿爾法金幣", "阿尔法卢比", "阿爾法盧比")
-    private val goldCharacterVariants = listOf("阿啊", "尔尓耳爾", "法去注", "金全", "币市巾布幣")
+    private val currencyNames = setOf(
+        "阿尔法金币", "阿爾法金幣", "阿尔法卢比", "阿爾法盧比",
+        "始源虛幣", "始源虚币",
+    )
+
+    /** Per-position glyph variants and allowed deviations for OCR misreads of a currency name. */
+    private class FuzzyCurrency(val canonical: String, val variants: List<String>, val maxDeviations: Int)
+    private val fuzzyCurrencies = listOf(
+        FuzzyCurrency("阿尔法金币", listOf("阿啊", "尔尓耳爾", "法去注", "金全", "币市巾布幣"), 1),
+        // 台服墨丘利財團「始源虛幣」在 1080p 下 OCR 常把 虛 读成 盧，简化字形也可能连出。
+        FuzzyCurrency("始源虛幣", listOf("始", "源原", "虛虚盧卢處处", "幣币巾市"), 2),
+    )
     private val optionalAmount = Regex("(?:×?[0-9]+)?")
-    private val truncatedGold = Regex("(?:[尔爾]法|法)?(?:金币|金幣|金市|全币|卢比|盧比)×?([0-9]+)")
+    private val truncatedCurrency = Regex(
+        "(?:[尔爾]法|法)?(?:金币|金幣|金市|全币|卢比|盧比)×?([0-9]+)" +
+            "|(?:(?:始?[源原])?[虛虚盧卢處处])?[幣币巾市]×?([0-9]+)",
+    )
     private val thousandsSeparator = Regex("(?<=[0-9])[,，](?=[0-9]{3}(?:[,，]|$))")
     private val quantitySuffix = Regex("×[0-9]+$")
 
@@ -37,7 +50,7 @@ internal object LabyrinthRelicRewardText {
     }?.joinToString("")?.replace(thousandsSeparator, "")
 
     fun kind(text: String?): LabyrinthRelicRewardKind? = when (normalized(text)) {
-        "迷宫遗物效果" -> LabyrinthRelicRewardKind.RELIC_EFFECT
+        "迷宫遗物效果", "迷宮遺物效果" -> LabyrinthRelicRewardKind.RELIC_EFFECT
         else -> null
     }
     fun ordinaryTitle(text: String?): Boolean = normalized(text) == "获得道具"
@@ -49,16 +62,21 @@ internal object LabyrinthRelicRewardText {
     fun nonRelic(text: String?): Boolean {
         val value = normalized(text) ?: return false
         if ("选择印记" in value || "随机印记" in value) return true
-        if (value.length < 5 || !optionalAmount.matches(value.substring(5))) return false
-        val name = value.take(5)
-        return name in currencyNames || (name.indices.all { name[it] in goldCharacterVariants[it] } &&
-            name.indices.count { name[it] != "阿尔法金币"[it] } <= 1)
+        if (currencyNames.any { value.startsWith(it) && optionalAmount.matches(value.substring(it.length)) }) return true
+        return fuzzyCurrencies.any { currency ->
+            if (value.length < currency.canonical.length ||
+                !optionalAmount.matches(value.substring(currency.canonical.length))) return@any false
+            val name = value.take(currency.canonical.length)
+            name.indices.all { name[it] in currency.variants[it] } &&
+                name.indices.count { name[it] != currency.canonical[it] } <= currency.maxDeviations
+        }
     }
 
     fun nonRelicGoldRow(text: String?, hasGoldRowStructure: Boolean): Boolean {
         if (nonRelic(text)) return true
         if (!hasGoldRowStructure) return false
-        val amount = normalized(text)?.let(truncatedGold::matchEntire)?.groupValues?.get(1)
+        val groups = normalized(text)?.let(truncatedCurrency::matchEntire)?.groupValues ?: return false
+        val amount = groups.drop(1).firstOrNull { it.isNotEmpty() }
         return amount?.any { it != '0' } == true
     }
 

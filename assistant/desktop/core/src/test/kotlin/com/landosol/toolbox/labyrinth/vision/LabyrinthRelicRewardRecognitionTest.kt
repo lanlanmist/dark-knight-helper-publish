@@ -16,6 +16,7 @@ class LabyrinthRelicRewardRecognitionTest {
 
     @Test fun `only the explicit relic effect title is accepted as a relic receipt`() {
         assertEquals(LabyrinthRelicRewardKind.RELIC_EFFECT, LabyrinthRelicRewardText.kind("迷宫遗物效果"))
+        assertEquals(LabyrinthRelicRewardKind.RELIC_EFFECT, LabyrinthRelicRewardText.kind("迷宮遺物效果"))
         assertNull(LabyrinthRelicRewardText.kind("迷宫遗物"))
         assertNull(LabyrinthRelicRewardText.kind("遗物效果结果"))
         assertNull(LabyrinthRelicRewardText.kind("获得道具"))
@@ -95,6 +96,31 @@ class LabyrinthRelicRewardRecognitionTest {
             assertFalse(text, LabyrinthRelicRewardText.nonRelicGoldRow(text, hasGoldRowStructure = false))
         }
         for (text in listOf("金币", "金币×０", "金币袋×3,000", "未知奖励×3000", "3000")) {
+            assertFalse(text, LabyrinthRelicRewardText.nonRelicGoldRow(text, hasGoldRowStructure = true))
+        }
+    }
+
+    @Test fun `taiwan source coin rewards are a non-relic class independent of amount`() {
+        for (text in listOf("始源虛幣×3000", "始源虛幣 × 3,000", "始源虛幣x3000", "始源虛幣",
+            "始源虛幣3000", "始源盧幣×3000", "始源盧幣✖３，０００", "始源虚币×3000", "始源卢币×3000",
+            "始源處幣＊3000")) {
+            assertTrue(text, LabyrinthRelicRewardText.nonRelic(text))
+        }
+    }
+
+    @Test fun `source-coin lookalikes are not excluded as currency`() {
+        for (text in listOf("始源虛幣袋", "始源虛幣×未知", "始源盧×3000", "始源金幣×3000",
+            "高貴紫藤×3000", "紫藤×3000", "始源盧幣的加护")) {
+            assertFalse(text, LabyrinthRelicRewardText.nonRelic(text))
+        }
+    }
+
+    @Test fun `truncated source currency requires gold row structure and a positive amount`() {
+        for (text in listOf("盧幣×3,000", "虛幣✖３，０００", "源盧幣╳12,500", "幣×3,000")) {
+            assertTrue(text, LabyrinthRelicRewardText.nonRelicGoldRow(text, hasGoldRowStructure = true))
+            assertFalse(text, LabyrinthRelicRewardText.nonRelicGoldRow(text, hasGoldRowStructure = false))
+        }
+        for (text in listOf("虛幣", "盧幣×０", "虛幣袋×3,000", "紫藤幣×3000", "高貴紫藤×3000")) {
             assertFalse(text, LabyrinthRelicRewardText.nonRelicGoldRow(text, hasGoldRowStructure = true))
         }
     }

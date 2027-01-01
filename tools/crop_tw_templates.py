@@ -113,6 +113,13 @@ CROPS = [
     ("2026-12-26/cold_home.png", (40, 53, 99, 35), "vision/entry_home_level.bmp"),
     ("2026-12-26/cold_announcement.png", (39, 52, 1843, 150), "vision/entry_announcement_header.bmp"),
     ("2026-12-26/cold_announcement.png", (766, 905, 406, 113), "vision/entry_announcement_close.bmp"),
+    # 第六批：墨丘利財團公会开局遗物「高貴紫藤」的「迷宮遺物效果」弹窗（2027-01-01 实机）。
+    # 台服标题与固定第二行「獲得以下的道具。」字形与国服不同，替换掉 tw-sonet 沿用的
+    # 简体模板；两枚矩形仍等于 DEFINITIONS 中对应锚点的 1920x1080 ROI。
+    ("2027-01-01/mercury_relic_effect.png", (760, 50, 400, 75),
+     "vision/item_reward/relic_effect_title.png"),
+    ("2027-01-01/mercury_relic_effect.png", (819, 186, 264, 36),
+     "vision/item_reward/relic_effect_instruction.png"),
 ]
 
 # Taiwan-only entry pages (guild selection, difficulty panel, departure confirmation) have no

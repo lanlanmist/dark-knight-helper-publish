@@ -1,8 +1,14 @@
 package com.landosol.toolbox.labyrinth.vision
 
+import com.landosol.toolbox.gamedata.GameIconPackDocument
+import com.landosol.toolbox.gamedata.RelicResource
 import com.landosol.toolbox.vision.NativeBitmap
 import com.landosol.toolbox.vision.PixelImage
 import java.io.File
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -96,6 +102,75 @@ class LabyrinthRelicEffectWindowTemplateTest {
                 assertEquals(expected != null, receipt.layoutComplete)
                 assertEquals(expected, receipt.relics.single().relicId)
                 assertEquals(expected != null, receipt.relics.single().recognized)
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test fun taiwanMercuryGuildOpeningRelicEffectPopupMatchesTwTemplatesAndExcludesSourceCoin() {
+        val assets = File("src/main/resources/assets/resource-packs/tw-sonet")
+        val all = LabyrinthEntryTemplateLoader.TEMPLATE_PATHS + LabyrinthEntryTemplateLoader.OPTIONAL_TEMPLATE_PATHS
+        val templates = all.mapNotNull { (id, path) ->
+            val relative = path.removePrefix("resource-packs/").substringAfter('/')
+            val file = File(assets, relative)
+            if (file.isFile) id to image(file) else null
+        }.toMap()
+        val frame = image(File("src/test/resources/relic-effect-window/tw-mercury-1080.png"))
+        assertEquals(1920, frame.width)
+        assertEquals(1080, frame.height)
+        val result = LabyrinthEntryFrameProcessor(
+            templates = LabyrinthEntryTemplateSet(templates),
+            nodeScanRequested = { false },
+        ).process(frame)
+        assertEquals(LabyrinthEntryPageState.ITEM_REWARD, result.observation.state)
+        val anchors = result.observation.anchorScores
+        for (id in listOf(EntryAnchorId.RELIC_EFFECT_TITLE, EntryAnchorId.RELIC_EFFECT_INSTRUCTION,
+            EntryAnchorId.ITEM_REWARD_CLOSE)) {
+            assertTrue("$id=${anchors[id]}", anchors[id] >= 0.95)
+        }
+        assertTrue("item_reward.title=${anchors[EntryAnchorId.ITEM_REWARD_TITLE]}",
+            anchors[EntryAnchorId.ITEM_REWARD_TITLE] < 0.80)
+
+        val json = Json { ignoreUnknownKeys = true }
+        val relicDocument = json.parseToJsonElement(File(assets, "relics.laby-workbook.json").readText()).jsonObject
+        val relicResources = relicDocument.getValue("relics").jsonArray
+            .map { json.decodeFromJsonElement<RelicResource>(it) }.associateBy(RelicResource::id)
+        val relicIcons = json.decodeFromString<GameIconPackDocument>(File(assets, "icons.json").readText())
+        val relicTemplates = relicIcons.relicIcons.mapNotNull { icon ->
+            val relic = relicResources[icon.ownerId] ?: return@mapNotNull null
+            LabyrinthRelicTemplate(relic.id, relic.name.ifBlank { relic.id }, relic.mark, relic.markBonus,
+                relic.effect, image(File(assets, icon.file)), relic.rarity.toIntOrNull() ?: 0)
+        }
+        assertEquals(109, relicTemplates.size)
+        val recognizer = LabyrinthRelicRewardRecognizer(relicTemplates)
+        assertTrue(recognizer.templateConfirmed(result))
+        assertTrue(recognizer.candidate(frame, result))
+        assertFalse(recognizer.ordinaryCandidate(frame, result))
+        val layout = recognizer.recognize(frame)
+        assertTrue(layout.complete)
+        val row = layout.rows.single()
+        assertFalse(row.hasDetailButton)
+        assertTrue(row.hasGoldRowStructure)
+        assertNull("currency icon must not match a relic template", row.match.relicId)
+        assertFalse(row.match.recognized)
+
+        val bitmap = NativeBitmap.create(frame.pixels, frame.width, frame.height)
+        try {
+            for (name in listOf("始源盧幣×3000", "始源虛幣×3000")) {
+                var time = 0L
+                val resolver = LabyrinthRelicRewardResolver(recognizer, { _, complete -> complete(name) }, { time })
+                fun next(): LabyrinthRelicRewardObservation {
+                    time += 1_000
+                    return requireNotNull(resolver.resolve(bitmap, frame, result, time).relicRewardObservation)
+                }
+                assertFalse(next().layoutComplete)
+                assertFalse(next().layoutComplete)
+                val receipt = next()
+                assertEquals(name, LabyrinthRelicRewardKind.RELIC_EFFECT, receipt.kind)
+                assertTrue(name, receipt.layoutComplete)
+                assertTrue(receipt.relics.isEmpty())
+                assertEquals(setOf(row.match.slotId), receipt.rowSlots)
             }
         } finally {
             bitmap.recycle()
