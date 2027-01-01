@@ -2,9 +2,9 @@
 
 面向 Windows 的《超異域公主連結☆Re:Dive》台服（So-net）「黎明界迷宮」自动化辅助工具。游戏只在模拟器内运行，桌面端负责多设备隔离调度、本地画面识别与决策、运行记录，以及用于排障的诊断包导出。
 
-本仓库是面向台服的桌面端分支，基于 [LimingjieDesktop](https://github.com/Flysky701/LimingjieDesktop) 的桌面架构做了台服资源、账号、入口与结算识别适配。仅供个人学习研究使用。
+本仓库是面向台服的桌面端分支，基于 [LimingjieDesktop](https://github.com/Flysky701/LimingjieDesktop) 的桌面架构做了台服资源、账号、入口与结算识别适配。仅供个人学习研究使用。各版本的更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
-[下载最新 Release](../../releases/latest) · [使用指南](assistant/docs/USER-GUIDE.md) · [开发说明](assistant/docs/DEVELOPMENT.md) · [已知限制](assistant/docs/KNOWN_LIMITATIONS.md) · [第三方声明](assistant/THIRD_PARTY_NOTICES.md)
+[下载最新 Release](../../releases/latest) · [更新日志](CHANGELOG.md) · [使用指南](assistant/docs/USER-GUIDE.md) · [开发说明](assistant/docs/DEVELOPMENT.md) · [已知限制](assistant/docs/KNOWN_LIMITATIONS.md) · [第三方声明](assistant/THIRD_PARTY_NOTICES.md)
 
 > [!WARNING]
 > **非官方工具**：本项目与游戏官方无关。自动化操作及非官方接口访问可能触发账号限制或封禁，使用前请自行评估风险。请遵守游戏用户协议与当地法律法规。
