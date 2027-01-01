@@ -104,6 +104,18 @@ class LabyrinthExEncounterCatalogTest {
     }
 
     @Test
+    fun `tw antimatter beast alias resolves as the same single target EX`() {
+        val traditional = requireNotNull(LabyrinthExEncounterCatalog.matchObservedName("反逆獸"))
+        val simplified = requireNotNull(LabyrinthExEncounterCatalog.matchObservedName("反逆兽"))
+
+        assertEquals("antimatter_beast", traditional.id)
+        assertEquals(traditional.id, simplified.id)
+        assertEquals("反物质兽", traditional.identityName)
+        assertEquals(1, traditional.targetCount)
+        assertEquals(770_220_401, LabyrinthExEncounterCatalog.questIdFor(2, traditional))
+    }
+
+    @Test
     fun `new year karyl shadow models full heal robot and broad aoe answer`() {
         val strategy = requireNotNull(LabyrinthExEncounterCatalog.matchObservedName("凯露（新年）的暗影"))
 

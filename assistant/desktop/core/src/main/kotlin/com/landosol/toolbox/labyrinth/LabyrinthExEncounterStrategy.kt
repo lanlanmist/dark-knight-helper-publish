@@ -150,6 +150,8 @@ object LabyrinthExEncounterCatalog {
         LabyrinthExEncounterStrategy(
             id = "antimatter_beast",
             identityName = "反物质兽",
+            // TW client localises アンチビースト (Anti-Beast) as 反逆獸 instead of the CN 反物质兽.
+            identityAliases = setOf("反逆獸"),
             targetCount = 1,
             notes = listOf("攻略：常规阵容；随机UB效果更偏战斗过程机制，不作为首轮编组硬约束"),
         ),
