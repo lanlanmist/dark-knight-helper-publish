@@ -175,6 +175,9 @@ internal class SettlementDomainModule(private val runtime: KernelRuntime) : Kern
             scoreSeenSince = Long.MIN_VALUE
             scoreSeenValue = null
             scoreWaitLogged = false
+            // Re-entering RESULT (e.g. chest round-trip) must get a fresh wait window; otherwise the
+            // stale timeout closes the panel before the async score sidecar can buffer enough frames.
+            scoreWaitTimedOut = false
         }
         if (page == Page.RUN_CLEAR_RESULT) {
             if (scorePageSince == Long.MIN_VALUE) {

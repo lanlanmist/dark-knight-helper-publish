@@ -203,7 +203,8 @@ internal class RunScoreSidecar(
         }
         val previous = candidate.frames.first()
         val previousTitle = read(previous.title)
-        if (!isScoreDetailsTitle(previousTitle)) {
+        // An early transition frame may still lack the panel title; the latest frame above already proved it.
+        if (!previousTitle.isNullOrBlank() && !isScoreDetailsTitle(previousTitle)) {
             AppLogger.i(LOG_TAG, "recognize-miss record=${candidate.recordId} reason=previous_title title='$previousTitle'")
             return null
         }
@@ -267,17 +268,18 @@ internal class RunScoreSidecar(
     }
 }
 
-/** Traditional glyphs shown by the TW client for the same "分数明细" panel title. */
+/** Traditional glyphs shown by the TW client for the same panel title (TW uses 細分 instead of 明細). */
 private val SCORE_DETAILS_TITLE_EQUIVALENTS = mapOf(
     '數' to '数',
     '細' to '细',
 )
+private val SCORE_DETAILS_TITLES = setOf("分数明细", "分数细分")
 
 internal fun isScoreDetailsTitle(text: String?): Boolean = text
     ?.filterNot(Char::isWhitespace)
     ?.map { character -> SCORE_DETAILS_TITLE_EQUIVALENTS[character] ?: character }
     ?.joinToString("")
-    ?.let { it == "分数明细" } == true
+    ?.let { it in SCORE_DETAILS_TITLES } == true
 
 internal fun parseSidecarScore(text: String?): Long? {
     val value = text?.trim()?.replace('，', ',') ?: return null

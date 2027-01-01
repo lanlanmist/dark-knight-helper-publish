@@ -195,6 +195,8 @@ class RunScoreSidecarTest {
         assertTrue(isScoreDetailsTitle(" 分数 明细\n"))
         assertTrue(isScoreDetailsTitle("分數明細"))
         assertTrue(isScoreDetailsTitle(" 分數 明細\n"))
+        assertTrue(isScoreDetailsTitle("分數細分"))
+        assertTrue(isScoreDetailsTitle(" 分數 細分\n"))
         assertFalse(isScoreDetailsTitle("加入的角色"))
         assertFalse(isScoreDetailsTitle("RESULT"))
         assertFalse(isScoreDetailsTitle(null))
@@ -204,7 +206,7 @@ class RunScoreSidecarTest {
         val saved = mutableListOf<Pair<String, Long>>()
         val engine = object : FakeEngine() {
             override fun submit(width: Int, height: Int, pixels: IntArray, onResult: (String?) -> Unit) {
-                onResult(if (width == 165) "分數明細" else "46,000")
+                onResult(if (width == 165) "分數細分" else "46,000")
             }
         }
         val sidecar = RunScoreSidecar(
@@ -223,6 +225,34 @@ class RunScoreSidecarTest {
             image.recycle()
         }
         assertEquals(listOf("run:tw-result" to 46_000L), saved)
+    }
+
+    @Test fun blankPreviousTitleIsAcceptedWhenLatestTitleAndTotalsMatch() = runBlocking {
+        val saved = mutableListOf<Pair<String, Long>>()
+        var titleReads = 0
+        val engine = object : FakeEngine() {
+            override fun submit(width: Int, height: Int, pixels: IntArray, onResult: (String?) -> Unit) {
+                // Latest frame is read first; the earlier transition frame may still have no title.
+                if (width == 165) onResult(if (++titleReads == 1) "分數細分" else "")
+                else onResult("46,000")
+            }
+        }
+        val sidecar = RunScoreSidecar(
+            save = { id, value -> saved += id to value },
+            notice = {},
+            engineFactory = { engine },
+            minFrameSpanMillis = 250L,
+        )
+        val image = NativeBitmap.create(1920, 1080)
+        try {
+            sidecar.observe("run:tw-blank-previous", LabyrinthEntryPageState.RUN_CLEAR_RESULT, image, 1_000L)
+            sidecar.observe("run:tw-blank-previous", LabyrinthEntryPageState.RUN_CLEAR_RESULT, image, 1_350L)
+            sidecar.observe("run:tw-blank-previous", LabyrinthEntryPageState.UNKNOWN, image, 1_400L)
+        } finally {
+            sidecar.closeAndJoin()
+            image.recycle()
+        }
+        assertEquals(listOf("run:tw-blank-previous" to 46_000L), saved)
     }
 
     @Test fun minFrameSpanRejectsShortCountUpPlateauAndAcceptsSpacedFrames() = runBlocking {

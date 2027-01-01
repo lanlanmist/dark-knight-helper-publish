@@ -276,6 +276,23 @@ class RecoveryAndSettlementDomainTest {
     }
 
     @Test
+    fun scoreResultWaitTimeoutResetsAfterLeavingAndReentering() {
+        val page = Page.RUN_CLEAR_RESULT
+        settlement.onPageObserved(page, 2, 750, 1_000)
+        settlement.onPageObserved(page, 3, 750, 2_500)
+        settlement.onPageObserved(page, 4, 750, 5_100)
+        val timedOut = settlement.planTap(frame(page), page, WIDTH, HEIGHT, 0, 6, null)
+        assertEquals(ActionKind.CLOSE_FINAL_SCORE, timedOut.tapPlan?.kind)
+
+        // Leave for the map, then come back: the fresh RESULT visit must wait again for the async sidecar.
+        observeAndPlan(Page.NODE_MAP_VIEW, 5_300)
+        settlement.onPageObserved(page, 2, 5_350, 5_600)
+        assertTrue(settlement.planTap(frame(page), page, WIDTH, HEIGHT, 0, 6, null).decision is KernelDecision.Wait)
+        settlement.onPageObserved(page, 3, 5_350, 7_000)
+        assertTrue(settlement.planTap(frame(page), page, WIDTH, HEIGHT, 0, 6, null).decision is KernelDecision.Wait)
+    }
+
+    @Test
     fun settlementSkipsUnobservedChestPagesButDoesNotOwnOrdinaryItemRewards() {
         assertTrue(observeAndPlan(Page.ITEM_REWARD, 100).decision is KernelDecision.Wait)
         assertEquals(Stage.NONE, settlement.stage)
