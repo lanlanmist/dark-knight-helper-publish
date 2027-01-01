@@ -20,6 +20,7 @@ data class LabyrinthFastFrameObservation(
     val battleEndConfirmation: LabyrinthBattleEndConfirmationObservation? = null,
     val specialEquipment: LabyrinthSpecialEquipmentObservation? = null,
     val exChallenge: LabyrinthExChallengeObservation? = null,
+    val singleButtonDialogRect: EntryPixelRect? = null,
 )
 
 /**
@@ -39,6 +40,7 @@ class LabyrinthFastFrameObserver(
     private val specialEquipmentRecognizer = LabyrinthSpecialEquipmentRecognizer()
     private val exChallengeDetector = LabyrinthExChallengeDetector()
     private val nodeMoveConfirmationDetector = LabyrinthNodeMoveConfirmationDetector()
+    private val singleButtonDialogDetector = LabyrinthSingleButtonDialogDetector()
 
     fun process(
         frame: PixelImage,
@@ -89,6 +91,7 @@ class LabyrinthFastFrameObserver(
                 observation.state == LabyrinthEntryPageState.BATTLE_TEAM_SELECTION)
             val challenge = exChallengeDetector.detect(frame, observation.state)
             val move = nodeMoveConfirmationDetector.detect(frame)
+            val singleButton = singleButtonDialogDetector.detect(frame)
             return LabyrinthFastFrameObservation(
                 observation = observation,
                 frameSequence = frameSequence,
@@ -103,6 +106,7 @@ class LabyrinthFastFrameObserver(
                 battleEndConfirmation = endConfirmation,
                 specialEquipment = equipment,
                 exChallenge = challenge,
+                singleButtonDialogRect = singleButton,
             )
         } finally {
             matcher.clearPreparedFrame()

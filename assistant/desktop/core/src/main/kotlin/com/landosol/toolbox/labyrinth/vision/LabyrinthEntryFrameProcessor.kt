@@ -470,6 +470,11 @@ data class LabyrinthEntryFrameResult(
     val initial1088RefinementContext: com.landosol.toolbox.labyrinth.LabyrinthInitial1088RefinementContext? = null,
     /** Pre-home entry redundancy OCR observation (download prompts, popups, cutscenes); null outside entry. */
     val entryRedundancy: LabyrinthEntryRedundancyObservation? = null,
+    /**
+     * Structural one-button dialog rect (blue title, light body, single pale button bottom-centre),
+     * independent of the button's localized copy. Null when no such modal is on screen.
+     */
+    val singleButtonDialogRect: EntryPixelRect? = null,
 )
 
 /** Keeps the dialog's IPC shape alongside the frame serializer. */
@@ -535,6 +540,8 @@ class LabyrinthEntryFrameProcessor(
     /** 「特别装备」两弹窗与编组页入口；只读锚点分数与两个固定 ROI，不产生动作。 */
     private val specialEquipmentRecognizer: LabyrinthSpecialEquipmentRecognizer =
         LabyrinthSpecialEquipmentRecognizer(),
+    private val singleButtonDialogDetector: LabyrinthSingleButtonDialogDetector =
+        LabyrinthSingleButtonDialogDetector(),
     private val finalBossOnly: () -> Boolean = { false },
     private val nodeSearchHint: () -> NodeSearchHint? = { null },
     /** Roles this run has acquired; the only ones a team page can show. Empty means "unknown". */
@@ -621,6 +628,7 @@ class LabyrinthEntryFrameProcessor(
         var relicChoiceSelection: LabyrinthRelicChoiceObservation? = null
         var shopObservation: LabyrinthShopObservation? = null
         var nodeMoveConfirmation: LabyrinthNodeMoveConfirmationObservation? = null
+        var singleButtonDialogRect: EntryPixelRect? = null
         var battleFailure: LabyrinthBattleFailureObservation? = null
         var battleEndConfirmation: LabyrinthBattleEndConfirmationObservation? = null
         var exChallenge: LabyrinthExChallengeObservation? = null
@@ -648,6 +656,7 @@ class LabyrinthEntryFrameProcessor(
                 specialEquipment = reusableFast.specialEquipment
                 exChallenge = reusableFast.exChallenge
                 nodeMoveConfirmation = reusableFast.nodeMoveConfirmation
+                singleButtonDialogRect = reusableFast.singleButtonDialogRect
             } else {
                 val measurements = measureLabyrinthEntryAnchors(frame, templates, matcher, preScaledTemplates)
                 scores = measurements.mapValues { (_, measurement) -> measurement?.score ?: 0.0 }
@@ -685,6 +694,7 @@ class LabyrinthEntryFrameProcessor(
                 )
                 exChallenge = exChallengeDetector.detect(frame, observation.state)
                 nodeMoveConfirmation = nodeMoveConfirmationDetector.detect(frame)
+                singleButtonDialogRect = singleButtonDialogDetector.detect(frame)
             }
             if (
                 observation.state == LabyrinthEntryPageState.INITIAL_CHARACTER_SELECTION &&
@@ -728,8 +738,10 @@ class LabyrinthEntryFrameProcessor(
                     observation.state == LabyrinthEntryPageState.NODE_MAP_VIEW) &&
                     // A movement dialog leaves the map visible behind it, so the generic page
                     // classifier can still report NODE_SELECTION. The dialog has priority and
-                    // does not need the expensive map-node classification pass.
+                    // does not need the expensive map-node classification pass. A one-button
+                    // confirm modal (无法获得报酬 / 無法獲得獎勵) owns the frame the same way.
                     nodeMoveConfirmation == null &&
+                    singleButtonDialogRect == null &&
                     nodeTemplates.templates.isNotEmpty() &&
                     nodeScanRequested()
             ) {
@@ -852,6 +864,7 @@ class LabyrinthEntryFrameProcessor(
             relicChoiceSelection = relicChoiceSelection,
             shopObservation = shopObservation,
             nodeMoveConfirmation = nodeMoveConfirmation,
+            singleButtonDialogRect = singleButtonDialogRect,
             battleFailure = battleFailure,
             battleEndConfirmation = battleEndConfirmation,
             exChallenge = exChallenge,

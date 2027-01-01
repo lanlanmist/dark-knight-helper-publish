@@ -734,8 +734,13 @@ internal fun labyrinthGenericConfirmDialogRect(
     // The blue title bar is shared with the 错误提示 popup and scores 0.6+ here, so it cannot
     // discriminate. The button does: 返回标题 is blue, this 确认 is pale.
     if (scores[EntryAnchorId.SESSION_RETURN_TITLE] >= 0.45) return null
-    val button = result.anchorMatches[EntryAnchorId.SESSION_DATE_CHANGE_CONFIRM] ?: return null
-    return button.rect.takeIf { button.score >= minimumButtonScore }
+    val button = result.anchorMatches[EntryAnchorId.SESSION_DATE_CHANGE_CONFIRM]
+    if (button != null && button.score >= minimumButtonScore) return button.rect
+    // The 确认 template is the CN artwork; the TW pack carries a byte copy of it, so a TW
+    // 無法獲得獎勵 dialog's 確定/關閉 button never matches. Fall back to the structural
+    // one-button dialog detector, which reads only the chrome/button shape and not the copy.
+    // 2027-01-01 TW live: the dialog stayed open while the node search swiped the map behind it.
+    return result.singleButtonDialogRect
 }
 
 /**
