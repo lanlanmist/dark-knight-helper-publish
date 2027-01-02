@@ -2,6 +2,18 @@
 
 本文件记录台服桌面端从 `2.1.3-beta.2-tw.1` 起的每次发布内容，按版本倒序排列。版本号格式为 `<上游版本>-tw.<序号>`，发布前通过 `python tools/bump_version.py --apply` 自动递增。
 
+## 2.1.3-beta.2-tw.9 — 2027-01-02
+
+修复台服强化节点在初始公会三人后追加的一名角色未进入角色识别 BOX 的问题，并按 EX 采集素材补齐遭遇识别与难度模板适配。
+
+- `LabyrinthEntryActionPlanner` 新增 `openingReceiptPending`：仅当开局邀请已开始且开局收据尚未入账时为真
+- 开局三人收据入账后，`CHARACTER_JOINED` 弹窗不再归开局邀请所有，追加角色正常识别并并入角色识别 BOX，不再被当作初始选人流程跳过
+- 开局阶段尚未识别的角色加入槽位不再记为 `unidentified unit`，避免与已入账的初始三人重复计数
+- `LabyrinthExEncounterCatalog` 补充台服 OCR 异体字等价 `闇→暗`、`留→露`，台服「胡桃的闇影」「凱留（新年)的闇影」可匹配国服 `multi_kurumi_shadow` / `multi_ny_karyl_shadow`
+- 新增单体 EX 遭遇「亡魂支配者」（`soul_dominator`，`targetCount=1`，暂无国服攻略条目，按单体通用阵容编组）
+- 更新 tw-sonet `battle_challenge_extreme_suffix.png` 为台服「戰鬥格子（EXTREME）」标题裁切，旧「(極難)」模板在台服挑战页匹配仅约 0.21~0.27，新模板 0.825~1.000，可直接以模板判定 EXTREME 难度（OCR 标题仍作兜底）
+- 补充开局收据待入账状态、台服异体字遭遇匹配与亡魂支配者条目回归测试
+
 ## 2.1.3-beta.2-tw.8 — 2027-01-02
 
 新增 EX 战节点素材收集功能（默认关闭），用于收集截图与局内信息，便于后续与国服 EX 节点模板匹配。

@@ -232,6 +232,10 @@ class LabyrinthEntryActionPlanner(
         inviteExecuted = invitedOpening.size == REQUIRED_INITIAL_CHARACTERS
     }
 
+    /** True while the opening invitation has been started but its receipt has not been committed yet. */
+    internal val openingReceiptPending: Boolean
+        get() = openingRosterStarted && !openingRosterCompleted
+
     internal fun openingReceipt(page: LabyrinthEntryPageState): List<LabyrinthBattleCharacterMatch> {
         if (openingRosterCompleted) return emptyList()
         val joined = page == LabyrinthEntryPageState.CHARACTER_JOINED

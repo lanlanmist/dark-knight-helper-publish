@@ -145,4 +145,18 @@ class LabyrinthExEncounterCatalogTest {
         assertTrue(LabyrinthEncounterCapability.AOE in strategy.preferredCapabilities)
         assertTrue(LabyrinthEncounterCapability.DOT in strategy.preferredCapabilities)
     }
+
+    @Test
+    fun `tw traditional shadow glyphs resolve kurumi and new year karyl`() {
+        assertEquals("multi_kurumi_shadow", LabyrinthExEncounterCatalog.matchObservedName("胡桃的闇影")?.id)
+        assertEquals("multi_ny_karyl_shadow", LabyrinthExEncounterCatalog.matchObservedName("凱留（新年)的闇影")?.id)
+    }
+
+    @Test
+    fun `soul dominator resolves as a single target EX`() {
+        val strategy = requireNotNull(LabyrinthExEncounterCatalog.matchObservedName("亡魂支配者"))
+
+        assertEquals("soul_dominator", strategy.id)
+        assertEquals(1, strategy.targetCount)
+    }
 }

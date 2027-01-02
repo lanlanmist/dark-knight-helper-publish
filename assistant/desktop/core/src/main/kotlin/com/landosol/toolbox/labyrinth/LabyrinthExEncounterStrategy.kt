@@ -168,6 +168,13 @@ object LabyrinthExEncounterCatalog {
             targetCount = 1,
             notes = listOf("攻略：尽量选择前中排且站位接近的阵容，降低分散导致的机制损失"),
         ),
+        LabyrinthExEncounterStrategy(
+            id = "soul_dominator",
+            identityName = "亡魂支配者",
+            // TW 3区单体 EX，国服攻略表暂无对应条目且 questId 序号未确认。
+            targetCount = 1,
+            notes = listOf("攻略：暂无国服攻略条目，按单体通用阵容编组"),
+        ),
     )
 
     /**
@@ -446,6 +453,7 @@ object LabyrinthExEncounterCatalog {
     /** Traditional glyphs that commonly appear in CN OCR output for names in this catalogue. */
     private val ENCOUNTER_OCR_EQUIVALENTS = mapOf(
         '凱' to '凯',
+        '留' to '露',
         '島' to '岛',
         '鯨' to '鲸',
         '靈' to '灵',
@@ -457,6 +465,7 @@ object LabyrinthExEncounterCatalog {
         '黃' to '黄',
         '遺' to '遗',
         '壞' to '坏',
+        '闇' to '暗',
     )
 }
 

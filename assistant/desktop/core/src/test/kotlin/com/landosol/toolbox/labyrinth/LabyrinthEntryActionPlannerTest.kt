@@ -837,6 +837,57 @@ class LabyrinthEntryActionPlannerTest {
     }
 
     @Test
+    fun `opening receipt pending ends once the opening roster receipt is consumed`() {
+        // 台服强化节点在初始三人之后追加一名角色：开局收据入账后，
+        // 角色加入弹窗不再归开局邀请所有，追加角色才能进入识别 BOX。
+        val targets = listOf(
+            ScreenPoint(220f, 375f),
+            ScreenPoint(430f, 375f),
+            ScreenPoint(640f, 375f),
+        )
+        val planner = LabyrinthEntryActionPlanner(
+            config = LabyrinthEntryActionPlannerConfig(
+                stableFrames = 1,
+                pageActionIntervalMillis = 1L,
+                characterSelectionClickIntervalMillis = 1L,
+                characterAcquisitionClickIntervalMillis = 1L,
+            ),
+            characterSelectionOrder = targets,
+        )
+        val selecting = scores(
+            EntryAnchorId.SELECTION_COUNT_NONE to 0.90,
+            EntryAnchorId.SELECTION_COUNT_COMPLETE to 0.10,
+            EntryAnchorId.INVITE_DISABLED to 0.91,
+            EntryAnchorId.INVITE_ENABLED to 0.12,
+        )
+
+        assertFalse(planner.openingReceiptPending)
+        targets.forEachIndexed { index, _ ->
+            decide(planner, LabyrinthEntryPageState.INITIAL_CHARACTER_SELECTION, index.toLong(), selecting)
+        }
+        assertTrue(planner.openingReceiptPending)
+
+        planner.decide(
+            LabyrinthEntryPageState.INITIAL_CHARACTER_SELECTION, 1920, 1080, 3L,
+            scores(
+                EntryAnchorId.SELECTION_COUNT_NONE to 0.10,
+                EntryAnchorId.SELECTION_COUNT_COMPLETE to 0.92,
+                EntryAnchorId.INVITE_DISABLED to 0.11,
+                EntryAnchorId.INVITE_ENABLED to 0.94,
+            ),
+            openingCharacterMatches = (1..3).map { openingMatch("100$it", "角色$it", it * 100, true) },
+        )
+        planner.confirmInviteExecuted()
+        planner.consumeOpeningReceipt()
+        assertFalse(planner.openingReceiptPending)
+
+        val joined = decide(planner, LabyrinthEntryPageState.CHARACTER_JOINED, 4L) as
+            LabyrinthEntryActionDecision.Execute
+        assertEquals(LabyrinthEntryActionKind.CLOSE_CHARACTER_JOINED, joined.kind)
+        assertFalse(planner.openingReceiptPending)
+    }
+
+    @Test
     fun `manual character selection never clicks a card and confirms only after three are selected`() {
         val planner = LabyrinthEntryActionPlanner(
             LabyrinthEntryActionPlannerConfig(

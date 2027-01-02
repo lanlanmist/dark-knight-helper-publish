@@ -3668,6 +3668,9 @@ class LabyrinthEntryRecognitionSession(
         "unit:unidentified:$block:$batch:${if (scrolled) "s:" else ""}$slot"
 
     private fun recordUnresolvedJoinedSlots(now: Long) {
+        // 开局角色加入弹窗只做追加角色的 best-effort 识别；初始三人已由开局收据入账，
+        // 未识别槽位不能再记为 unidentified unit，否则开局资产会被重复计数。
+        if (!entryPhaseComplete) return
         val block = currentLedgerNode()?.blockId
         val batch = joinedPopup.batchId
         val stableIds = joinedPopup.stable.mapNotNull { it.characterId }.mapTo(mutableSetOf(), ::canonicalLabyrinthRoleId)
@@ -3680,7 +3683,7 @@ class LabyrinthEntryRecognitionSession(
     }
 
     private fun openingInviteOwnsJoinedPopup() = !entryPhaseComplete &&
-        synchronized(actionPlannerLock) { actionPlanner?.openingRosterStarted == true }
+        synchronized(actionPlannerLock) { actionPlanner?.openingReceiptPending == true }
 
     private fun holdJoinedPopup(sessionId: AutomationSessionId, result: LabyrinthEntryFrameResult, now: Long): Boolean {
         val needsScroll = !joinedPopup.scrolled && result.characterMatches.any { it.moreJoinedRows }
