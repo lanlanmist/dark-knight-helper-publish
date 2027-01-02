@@ -512,7 +512,7 @@ class BattleValueStrategyTest {
         val expectedIds = listOf(
             "ghost_lord", "good_friend_x", "island_whale", "antimatter_beast", "giant_tuna", "lava_dragon",
             "multi_explosion_relic", "multi_destruction_relic", "multi_kurumi_shadow", "multi_ny_karyl_shadow",
-            "multi_mifuyu_work_shadow", "multi_ruka_shadow", "queen_bee", "misora",
+            "multi_mifuyu_work_shadow", "multi_ruka_shadow", "queen_bee", "misora", "soul_dominator",
         )
         val strategies = LabyrinthExEncounterCatalog.all.associateBy { it.id }
         assertEquals(expectedIds.toSet(), strategies.keys)
@@ -520,7 +520,7 @@ class BattleValueStrategyTest {
         for (area in 0..6) {
             for ((index, id) in expectedIds.withIndex()) {
                 val questId = LabyrinthExEncounterCatalog.questIdFor(area, strategies.getValue(id))
-                if (area !in 1..5 || (index >= 12 && area < 4)) {
+                if (id == "soul_dominator" || area !in 1..5 || (index >= 12 && area < 4)) {
                     assertNull("$area/$id", questId)
                 } else {
                     val expected = "770${area}2${(index + 1).toString().padStart(2, '0')}01".toInt()

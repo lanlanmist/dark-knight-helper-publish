@@ -1449,6 +1449,8 @@ class LabyrinthEntryRecognitionSession(
     private val relicIdentityGate = LabyrinthRelicIdentityGate(allowSpecial = true)
     private val relicRewardIdentityGate = LabyrinthRelicIdentityGate(allowSpecial = true)
     private val joinedPopup = LabyrinthJoinedPopup()
+    /** 开局邀请自带的角色加入弹窗批次；该批次已由开局收据入账，不能再记 unidentified unit。 */
+    private var openingJoinedBatchId = Long.MIN_VALUE
     private var lastJoinedObservedSlotCount = 0
     private var relicRewardHoldSince = Long.MIN_VALUE
     private var receiptKind: LabyrinthRelicRewardKind? = null
@@ -3530,6 +3532,7 @@ class LabyrinthEntryRecognitionSession(
         pendingEventFreeRoleConfirmIds = emptyList()
         freeRoleJoinedAccountedIds = emptySet()
         joinedPopup.reset()
+        openingJoinedBatchId = Long.MIN_VALUE
         entryPhaseComplete = false
         resetPendingNodeClickStability()
         resetStrongRouteTargetBinding()
@@ -3668,9 +3671,9 @@ class LabyrinthEntryRecognitionSession(
         "unit:unidentified:$block:$batch:${if (scrolled) "s:" else ""}$slot"
 
     private fun recordUnresolvedJoinedSlots(now: Long) {
-        // 开局角色加入弹窗只做追加角色的 best-effort 识别；初始三人已由开局收据入账，
-        // 未识别槽位不能再记为 unidentified unit，否则开局资产会被重复计数。
-        if (!entryPhaseComplete) return
+        // 开局邀请自带的角色加入弹窗已由开局收据入账，未识别槽位不能再记为 unidentified unit，
+        // 否则初始三人会被重复计数；之后追加角色的弹窗属于新批次，仍照常入账。
+        if (openingJoinedBatchId != Long.MIN_VALUE && joinedPopup.batchId == openingJoinedBatchId) return
         val block = currentLedgerNode()?.blockId
         val batch = joinedPopup.batchId
         val stableIds = joinedPopup.stable.mapNotNull { it.characterId }.mapTo(mutableSetOf(), ::canonicalLabyrinthRoleId)
@@ -3683,7 +3686,10 @@ class LabyrinthEntryRecognitionSession(
     }
 
     private fun openingInviteOwnsJoinedPopup() = !entryPhaseComplete &&
-        synchronized(actionPlannerLock) { actionPlanner?.openingReceiptPending == true }
+        synchronized(actionPlannerLock) {
+            actionPlanner?.openingReceiptPending == true ||
+                (openingJoinedBatchId != Long.MIN_VALUE && joinedPopup.batchId == openingJoinedBatchId)
+        }
 
     private fun holdJoinedPopup(sessionId: AutomationSessionId, result: LabyrinthEntryFrameResult, now: Long): Boolean {
         val needsScroll = !joinedPopup.scrolled && result.characterMatches.any { it.moreJoinedRows }
@@ -4503,7 +4509,12 @@ class LabyrinthEntryRecognitionSession(
                 }
                 val nextJoined = snapshot?.joinedCharacters ?: LabyrinthRosterMerger.merge(
                     _state.value.joinedCharacters, characters, timestampMillis, replaceOpening)
-                if (openingInvite.isNotEmpty()) synchronized(actionPlannerLock) { actionPlanner?.consumeOpeningReceipt() }
+                if (openingInvite.isNotEmpty()) {
+                    if (result.observation.state == LabyrinthEntryPageState.CHARACTER_JOINED) {
+                        openingJoinedBatchId = joinedPopup.batchId
+                    }
+                    synchronized(actionPlannerLock) { actionPlanner?.consumeOpeningReceipt() }
+                }
                 if (nextJoined.isNotEmpty()) lastKnownJoinedCharacters = nextJoined
                 _state.value = _state.value.copy(
                     joinedCharacters = nextJoined,
