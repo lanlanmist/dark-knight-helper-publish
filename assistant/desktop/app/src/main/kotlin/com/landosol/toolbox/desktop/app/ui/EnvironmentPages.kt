@@ -473,6 +473,35 @@ internal fun SettingsPage(
                             }
                             Message(replayResult)
                         }
+                        Panel("EX 战节点素材收集") {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .toggleable(
+                                        value = saved.collectExBattleScreenshots,
+                                        enabled = !actions.working,
+                                        role = Role.Checkbox,
+                                        onValueChange = { checked ->
+                                            actions.run { graph.settings.update { it.copy(collectExBattleScreenshots = checked) } }
+                                        },
+                                    )
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(saved.collectExBattleScreenshots, onCheckedChange = null, enabled = !actions.working)
+                                Spacer(Modifier.width(6.dp))
+                                Text("保存 EX 战节点点击截图与局内信息", style = MaterialTheme.typography.bodyMedium)
+                            }
+                            Text(
+                                "开启后，遇到 EX 战节点时每次实际执行的点击/滑动都会保存截图（PNG）和对应局内信息（JSON）到数据目录的 ex-battle-captures 子目录，用于后续与国服 EX 模板匹配。默认关闭，关闭时不保存任何素材。",
+                                color = Muted,
+                                fontSize = 12.5.sp,
+                            )
+                            Detail("保存目录", graph.dataDirectory.resolve("ex-battle-captures").toString())
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { actions.run { graph.request(ControlOps.OPEN_DATA) } }) { Text("打开数据目录") }
+                            }
+                        }
                     }
                     SettingsGroup.ABOUT -> {
                         AppUpdateSettingsPanel(graph, onOpenUpdateDetail = onOpenUpdateDetail)

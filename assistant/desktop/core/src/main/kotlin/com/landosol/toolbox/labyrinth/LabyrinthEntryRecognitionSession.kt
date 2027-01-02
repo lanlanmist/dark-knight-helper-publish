@@ -45,6 +45,8 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 import com.landosol.toolbox.core.logging.AppLogger
+import com.landosol.toolbox.labyrinth.debug.LabyrinthExBattleCaptureCollector
+import com.landosol.toolbox.labyrinth.debug.LabyrinthExBattleCaptureContext
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.FutureTask
 import java.util.concurrent.ThreadPoolExecutor
@@ -307,6 +309,7 @@ class LabyrinthEntryRecognitionSession(
     private val onKernelTraceStopped: ((String) -> Unit)? = null,
     private val fastCaptureActive: () -> Boolean = { false },
     private val incidentCapture: ((String, CapturedFrame, LabyrinthEntryRecognitionSessionState, LabyrinthEntryFrameResult, AutomationOverlayPresentation) -> Unit)? = null,
+    private val exBattleCaptureCollector: LabyrinthExBattleCaptureCollector? = null,
 ) {
     @Volatile var battleValueEstimator: LabyrinthBattleValueEstimator? = null
         private set
@@ -2419,6 +2422,7 @@ class LabyrinthEntryRecognitionSession(
                 currentFrameForcedByOcr = completed.forcedByOcr
                 currentFrameTriggeredStop = false
                 activeFrameContext = ActiveFrameContext(sessionId, frame, enrichedResult)
+                observeExBattleCaptureFrame(sessionId, frame, enrichedResult)
                 try {
                     processFrameResult(sessionId, enrichedResult, balancedDetailWidth, balancedDetailHeight, frame.timestampMillis)
                 } finally {
@@ -2654,6 +2658,7 @@ class LabyrinthEntryRecognitionSession(
             if (activeSessionId != sessionId || _state.value.paused || roleDecisionGeneration.get() != frameGeneration ||
                 frameShopVersion != shopEvidenceVersion || ocrEvidence != currentOcrEvidence() ||
                 frame.timestampMillis <= maxOf(shopRequiredCapturedAfter, ocrEvidence.eventSubmittedAt)) return@runCatching
+            observeExBattleCaptureFrame(sessionId, frame, result)
             processFrameResult(
                 sessionId = sessionId,
                 result = result,
@@ -3378,7 +3383,10 @@ class LabyrinthEntryRecognitionSession(
         }) {
             val executor = actionExecutor
             val result = if (executor == null) AutomationActionResult.Rejected(tap, "动作执行器不可用")
-                else executeBalancedAction(executor, sessionId, tap)
+                else executeBalancedAction(
+                    executor, sessionId, tap,
+                    captureKind = "SESSION_RETURN_TITLE", captureLabel = actionTag,
+                )
             if (recoveryDomain.recordReturnTitleReceipt(dispatch, result) != null) mirrorSessionRecovery()
             when (result) {
                 is AutomationActionResult.Executed -> {
@@ -3686,7 +3694,10 @@ class LabyrinthEntryRecognitionSession(
                     ScreenPoint(result.frameWidth * .55f, result.frameHeight * .34f), SHOP_SCROLL_DURATION_MILLIS)
                 launchGuardedAction {
                     val executor = actionExecutor ?: return@launchGuardedAction
-                    if (executeBalancedAction(executor, sessionId, swipe) is AutomationActionResult.Executed &&
+                    if (executeBalancedAction(
+                            executor, sessionId, swipe,
+                            captureKind = "JOINED_POPUP_SCROLL", captureLabel = "角色加入弹窗滚动",
+                        ) is AutomationActionResult.Executed &&
                         activeSessionId == sessionId && joinedPopup.startedAt == batch) joinedPopup.afterScroll(clock())
                 }
                 return true
@@ -4888,7 +4899,10 @@ class LabyrinthEntryRecognitionSession(
             val result = if (executor == null) {
                 AutomationActionResult.Rejected(action, "动作执行器不可用")
             } else {
-                executeBalancedAction(executor, sessionId, action)
+                executeBalancedAction(
+                    executor, sessionId, action,
+                    captureKind = "EFFECTIVE_CHARACTER_SCAN", captureLabel = label,
+                )
             }
             when (result) {
                 is AutomationActionResult.Executed -> if (activeSessionId == sessionId) {
@@ -6090,7 +6104,10 @@ class LabyrinthEntryRecognitionSession(
             val result = if (executor == null) {
                 AutomationActionResult.Rejected(decision.action, "动作执行器不可用")
             } else {
-                executeBalancedAction(executor, sessionId, decision.action)
+                executeBalancedAction(
+                    executor, sessionId, decision.action,
+                    captureKind = decision.kind.name, captureLabel = decision.label,
+                )
             }
             when (result) {
                 is AutomationActionResult.Executed -> {
@@ -6965,8 +6982,17 @@ class LabyrinthEntryRecognitionSession(
         val permit = shopScan.submitSwipe(up, shop, clock(), alignment = alignment, seek = seek)
         launchKernelInput(permit, onSuppressed = { shopScan.swipeNotExecuted(permit) }) {
             try {
-                val outcome = actionExecutor?.let { executeBalancedAction(it, sessionId, swipe) }
-                    ?: AutomationActionResult.Rejected(swipe, "动作执行器不可用")
+                val scanCaptureKind = when {
+                    alignment -> "SHOP_SCAN_ALIGN"
+                    seek -> "SHOP_SCAN_SEEK"
+                    else -> "SHOP_SCAN_SWIPE"
+                }
+                val outcome = actionExecutor?.let {
+                    executeBalancedAction(
+                        it, sessionId, swipe,
+                        captureKind = scanCaptureKind, captureLabel = "商店列表滚动",
+                    )
+                } ?: AutomationActionResult.Rejected(swipe, "动作执行器不可用")
                 if (activeSessionId != sessionId) return@launchKernelInput
                 when (outcome) {
                     is AutomationActionResult.Executed -> {
@@ -7534,7 +7560,10 @@ class LabyrinthEntryRecognitionSession(
                 handleShopImprintSeekBlocked(sessionId, now, preferredId, "商店选择印记：动作执行器不可用")
                 return@launchGuardedAction
             }
-            when (val outcome = executeBalancedAction(executor, sessionId, swipe)) {
+            when (val outcome = executeBalancedAction(
+                    executor, sessionId, swipe,
+                    captureKind = "SHOP_IMPRINT_SEEK", captureLabel = "商店选择印记滚动角色列表",
+                )) {
                 is AutomationActionResult.Executed -> if (activeSessionId == sessionId) {
                     val landed = clock()
                     shopImprintRoleSearch.recordExecutedScroll(direction, viewport.scrollbar.position)
@@ -7654,6 +7683,93 @@ class LabyrinthEntryRecognitionSession(
 
     /** Actual executor boundary, also catches a UI request made after the queued body began. */
     private suspend fun executeBalancedAction(
+        executor: SessionBoundActionExecutor, sessionId: AutomationSessionId, action: AutomationAction,
+        captureKind: String? = null, captureLabel: String? = null, captureTargetBlockType: Int? = null,
+    ): AutomationActionResult {
+        val pendingCapture = beginExBattleCapture(sessionId, action, captureKind, captureLabel, captureTargetBlockType)
+        val result = executeBalancedActionNow(executor, sessionId, action)
+        exBattleCaptureCollector?.let { collector ->
+            runCatching { collector.completeCapture(pendingCapture, executed = result is AutomationActionResult.Executed) }
+                .onFailure { error -> AppLogger.w(EX_BATTLE_CAPTURE_LOG_TAG, "EX 素材写盘提交失败", error) }
+        }
+        return result
+    }
+
+    private fun observeExBattleCaptureFrame(
+        sessionId: AutomationSessionId,
+        frame: CapturedFrame,
+        result: LabyrinthEntryFrameResult,
+    ) {
+        val collector = exBattleCaptureCollector ?: return
+        runCatching {
+            if (!collector.isEnabled()) {
+                collector.clearFrame()
+                return@runCatching
+            }
+            if (activeSessionId != sessionId || _state.value.dryRun) {
+                return@runCatching
+            }
+            collector.observeFrame(frame, result)
+        }.onFailure { error ->
+            AppLogger.w(EX_BATTLE_CAPTURE_LOG_TAG, "EX 素材帧快照失败", error)
+        }
+    }
+
+    private fun isExBattleCaptureContext(
+        result: LabyrinthEntryFrameResult?,
+        targetBlockType: Int?,
+    ): Boolean {
+        if (targetBlockType != null && targetBlockType != LabyrinthNodeTypes.EX_BATTLE) return false
+        if (targetBlockType == LabyrinthNodeTypes.EX_BATTLE) return true
+        if (combatContext?.kind == LabyrinthCombatKind.EX) return true
+        if (activeNodeType == LabyrinthNodeTypes.EX_BATTLE) return true
+        if (currentLedgerNode()?.blockType == LabyrinthNodeTypes.EX_BATTLE) return true
+        if (nodeSession?.currentNode()?.blockType == LabyrinthNodeTypes.EX_BATTLE) return true
+        if (pendingNodeTransition?.blockType == LabyrinthNodeTypes.EX_BATTLE) return true
+        if (exEncounter.strategy != null || exEncounter.fallbackApproved) return true
+        if (result?.exEncounter?.extremeChallenge == true || result?.exEncounter?.encounterId != null) return true
+        return false
+    }
+
+    private fun beginExBattleCapture(
+        sessionId: AutomationSessionId,
+        action: AutomationAction,
+        kind: String?,
+        label: String?,
+        targetBlockType: Int?,
+    ): LabyrinthExBattleCaptureCollector.PendingExBattleCapture? {
+        val collector = exBattleCaptureCollector ?: return null
+        if (!collector.isEnabled()) return null
+        val state = _state.value
+        if (state.dryRun) return null
+        if (state.sessionId != null && state.sessionId != sessionId) return null
+        val result = state.lastResult
+        if (!isExBattleCaptureContext(result, targetBlockType)) return null
+        val context = LabyrinthExBattleCaptureContext(
+            sessionId = sessionId.value,
+            runId = state.runId,
+            accountId = activeRunAccountId,
+            runStartedAt = activeRunStartedAt,
+            activeNodeType = activeNodeType,
+            activeNodeArea = activeNodeArea,
+            currentNode = currentLedgerNode(),
+            pendingTransition = pendingNodeTransition,
+            combatContext = combatContext,
+            exStrategy = exEncounter.strategy,
+            exStrategyBlockId = exEncounterStrategyBlockId,
+            exFallbackApproved = exEncounter.fallbackApproved,
+            route = validatedRoute,
+            state = state,
+            result = result,
+            action = action,
+            actionKind = kind,
+            actionLabel = label,
+            targetBlockType = targetBlockType,
+        )
+        return collector.beginCapture(context)
+    }
+
+    private suspend fun executeBalancedActionNow(
         executor: SessionBoundActionExecutor, sessionId: AutomationSessionId, action: AutomationAction,
     ): AutomationActionResult {
         val queued = coroutineContext[BalancedQueuedAction]
@@ -9574,7 +9690,10 @@ class LabyrinthEntryRecognitionSession(
             val actionResult = if (executor == null) {
                 AutomationActionResult.Rejected(action, "动作执行器不可用")
             } else {
-                executeBalancedAction(executor, sessionId, action)
+                executeBalancedAction(
+                    executor, sessionId, action,
+                    captureKind = "SPECIAL_EQUIPMENT", captureLabel = label,
+                )
             }
             authorization.receipt(actionResult.javaClass.simpleName)?.let { kernelRouteCause = it }
             when (actionResult) {
@@ -9693,7 +9812,10 @@ class LabyrinthEntryRecognitionSession(
             val actionResult = if (executor == null) {
                 AutomationActionResult.Rejected(step.action, "动作执行器不可用")
             } else {
-                executeBalancedAction(executor, sessionId, step.action)
+                executeBalancedAction(
+                    executor, sessionId, step.action,
+                    captureKind = step.kind.name, captureLabel = step.label,
+                )
             }
             if (tabReceipt != null && (activeSessionId != sessionId || activeRunStartedAt != dispatchedRunStartedAt ||
                     pendingBattleTeamAction?.switchReceipt !== tabReceipt)) return@launchKernelInput
@@ -10331,7 +10453,10 @@ class LabyrinthEntryRecognitionSession(
             var probeExecutedAt: Long? = null
             val actionResult = try {
                 val result = if (executor == null) AutomationActionResult.Rejected(tap, "动作执行器不可用")
-                else executeBalancedAction(executor, sessionId, tap)
+                else executeBalancedAction(
+                    executor, sessionId, tap,
+                    captureKind = kind.name, captureLabel = label,
+                )
                 if (onProbeFinished != null && result is AutomationActionResult.Executed) probeExecutedAt = clock()
                 result
             } finally {
@@ -10791,6 +10916,7 @@ class LabyrinthEntryRecognitionSession(
         nodeConflictRecovery.reset()
         resetBattleWait()
         resetExEncounter()
+        exBattleCaptureCollector?.clear()
         pendingLedgerUnit = null
         pendingLedgerChoice = null
         ledgerPurchase = null
@@ -11565,7 +11691,11 @@ class LabyrinthEntryRecognitionSession(
             val result = if (executor == null) {
                 AutomationActionResult.Rejected(tap, "动作执行器不可用")
             } else {
-                executeBalancedAction(executor, sessionId, tap)
+                executeBalancedAction(
+                    executor, sessionId, tap,
+                    captureKind = "NODE_CLICK", captureLabel = "点击节点 $label",
+                    captureTargetBlockType = action.blockType,
+                )
             }
             recordRouteReceipt(authorization, result, nodeTransition = true)
             when (result) {
@@ -11877,7 +12007,11 @@ class LabyrinthEntryRecognitionSession(
                 if (executor == null) {
                     AutomationActionResult.Rejected(tap, "动作执行器不可用")
                 } else {
-                    executeBalancedAction(executor, sessionId, tap)
+                    executeBalancedAction(
+                        executor, sessionId, tap,
+                        captureKind = "NODE_MOVE_CONFIRM", captureLabel = "确认移动 ${pending.label}",
+                        captureTargetBlockType = pending.blockType,
+                    )
                 }
             } finally {
                 if (nodeMoveConfirmationInFlightBlockId == pending.blockId) nodeMoveConfirmationInFlightBlockId = null
@@ -11952,7 +12086,10 @@ class LabyrinthEntryRecognitionSession(
             val result = if (executor == null) {
                 AutomationActionResult.Rejected(tap, "动作执行器不可用")
             } else {
-                executeBalancedAction(executor, sessionId, tap)
+                executeBalancedAction(
+                    executor, sessionId, tap,
+                    captureKind = "ORPHAN_MOVE_CANCEL", captureLabel = "取消误触的移动确认",
+                )
             }
             recordRouteReceipt(authorization, result, nodeTransition = false)
             when (result) {
@@ -12693,7 +12830,10 @@ class LabyrinthEntryRecognitionSession(
             val result = if (executor == null) {
                 AutomationActionResult.Rejected(swipe, "动作执行器不可用")
             } else {
-                executeBalancedAction(executor, sessionId, swipe)
+                executeBalancedAction(
+                    executor, sessionId, swipe,
+                    captureKind = "MAP_NUDGE", captureLabel = "微调地图重新识别 $label",
+                )
             }
             recordRouteReceipt(authorization, result, nodeTransition = false)
             when (result) {
@@ -12862,7 +13002,10 @@ class LabyrinthEntryRecognitionSession(
             val result = if (executor == null) {
                 AutomationActionResult.Rejected(swipe, "动作执行器不可用")
             } else {
-                executeBalancedAction(executor, sessionId, swipe)
+                executeBalancedAction(
+                    executor, sessionId, swipe,
+                    captureKind = "MAP_SCROLL", captureLabel = "滚动地图寻找 $label",
+                )
             }
             recordRouteReceipt(authorization, result, nodeTransition = false)
             when (result) {
@@ -13417,6 +13560,7 @@ class LabyrinthEntryRecognitionSession(
         /** 路线阶段读到会话弹窗文本/结果后，放行入口冗余 OCR 的保持窗口，跨过 UNKNOWN↔地图抖动。 */
         const val ROUTE_SESSION_POPUP_OCR_HOLD_MILLIS = 8_000L
         const val NODE_LOG_TAG = "LabyrinthNode"
+        const val EX_BATTLE_CAPTURE_LOG_TAG = "LabyrinthExCapture"
         const val TEAM_RECOMMENDATION_LOG_TAG = "LabyrinthTeamPlan"
         const val TEAM_SELECTION_PLAN_LOG_TAG = "LabyrinthTeamSelection"
         const val OWNER = "labyrinth-entry-recognition"

@@ -32,6 +32,8 @@ import kotlinx.serialization.Serializable
     val ignoredUpdateVersion: String = "",
     val proxyHost: String = "",
     val proxyPort: Int? = null,
+    /** 收集 EX 战节点点击截图与局内信息，默认关闭。 */
+    val collectExBattleScreenshots: Boolean = false,
 )
 
 @Serializable enum class DesktopThemeMode(val label: String) { SYSTEM("跟随系统"), LIGHT("Light Modern"), DARK("Dark Modern") }

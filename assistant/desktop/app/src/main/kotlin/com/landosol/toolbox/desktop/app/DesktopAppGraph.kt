@@ -112,6 +112,7 @@ import com.landosol.toolbox.security.EncryptedSdkSessionStore
 import com.landosol.toolbox.labyrinth.LabyrinthEntryRecognitionSession
 import com.landosol.toolbox.labyrinth.LabyrinthEntryRecognitionStatus
 import com.landosol.toolbox.labyrinth.debug.LabyrinthDiagnosticsRecorder
+import com.landosol.toolbox.labyrinth.debug.LabyrinthExBattleCaptureCollector
 import com.landosol.toolbox.labyrinth.kernel.KernelRuntime
 import com.landosol.toolbox.labyrinth.LabyrinthEntryRecognitionStartResult
 import com.landosol.toolbox.labyrinth.LabyrinthAutoRunConfig
@@ -832,6 +833,10 @@ class DesktopAppGraph(
             }
         }
     }
+    private val exBattleCaptureCollector = LabyrinthExBattleCaptureCollector(
+        rootDirectory = dataDirectory.resolve("ex-battle-captures").toFile(),
+        enabled = { settings.state.value.collectExBattleScreenshots },
+    )
 
     val labyrinthEntryRecognitionSession: LabyrinthEntryRecognitionSession by lazy {
         val roleDecisionRuntime = (labyrinthRoleDecisionData as? LabyrinthRoleDecisionDataResult.Ready)?.runtime
@@ -1043,6 +1048,7 @@ class DesktopAppGraph(
                 requestGameLaunch(target)
             },
             fastCaptureActive = ::isFastCaptureActive,
+            exBattleCaptureCollector = exBattleCaptureCollector,
         ).also { diagnosticsRecorder.attachKernelEventSource(it.kernelRuntime.log) }
     }
 
@@ -1941,6 +1947,7 @@ class DesktopAppGraph(
             release { battleModel.close() }
             release { captchaHost.close() }
             release { diagnosticsRecorder.close() }
+            release { exBattleCaptureCollector.close() }
             release { diagnostics.close() }
             release { database.close() }
             release { power.close() }
