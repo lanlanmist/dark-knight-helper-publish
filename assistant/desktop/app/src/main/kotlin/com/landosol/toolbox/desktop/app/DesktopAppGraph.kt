@@ -1013,6 +1013,7 @@ class DesktopAppGraph(
                 labyrinthRouteStore.updatePlannedRoute(accountId, enterId, nodes, currentBlockId)
             },
             routeExecutionGate = ::validateLabyrinthExecutionForAccount,
+            onFreshTwDeparture = ::invalidateTwRouteAfterFreshDeparture,
             nodeTemplateLoader = { LabyrinthNodeTemplateLoader(context).load() },
             debugFramePublisher = { frame, state, result, presentation ->
                 val recordId = if (state.dryRun || state.sessionId == null) null
@@ -1319,6 +1320,24 @@ class DesktopAppGraph(
         // Batch runs always prepare a fresh opening and synchronize the client first. The route
         // gate only needs to verify that the persisted route/checkpoint pair is internally sound.
         return validateLabyrinthExecution(route, checkpoint, top = null)
+    }
+
+    /**
+     * 台服入口流程确认「出发」后服务端会生成新的 enter_id 与随机地图；旧检查点对应的路线已不再是
+     * 当前开局，立即把检查点写成 PENDING_VERIFICATION，下一次会话的联网门禁会直接阻止按旧路线执行。
+     */
+    private suspend fun invalidateTwRouteAfterFreshDeparture(accountId: Long, staleEnterId: Long) {
+        val store = com.landosol.toolbox.labyrinth.RoomLabyrinthRerollCheckpointStore(database)
+        val checkpoint = store.load(accountId) ?: return
+        if (checkpoint.enterId != staleEnterId) return
+        store.save(
+            checkpoint.copy(
+                verdict = com.landosol.toolbox.labyrinth.LabyrinthRouteVerdict.PENDING_VERIFICATION,
+                message = "台服已确认出发生成新开局，已保存路线（Enter ID 尾号 ${staleEnterId % 10_000}）属于旧开局并作废；" +
+                    "请抓取并导入新局后再执行",
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
     }
 
     val gameSessionResetWorkflow: GameSessionResetWorkflow by lazy {

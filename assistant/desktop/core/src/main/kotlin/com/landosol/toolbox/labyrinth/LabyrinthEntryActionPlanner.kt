@@ -17,6 +17,21 @@ import com.landosol.toolbox.labyrinth.vision.LabyrinthEntryPageState
 import com.landosol.toolbox.labyrinth.vision.LabyrinthEntryRedundancyKind
 import com.landosol.toolbox.labyrinth.vision.LabyrinthEntryRedundancyObservation
 
+/**
+ * 台服已有「已推进」的保存路线时，在公会选择/出发确认等开新局页面停下，不再自动确认出发。
+ * 台服没有协议接口：自动出发会消耗迷宫通行证并生成新的 enter_id 与随机地图，旧路线再套用
+ * 只会让地图识别永远找不到目标节点（见 tw 诊断包 limingjie-debug-1 trace13/14）。
+ */
+internal const val TW_STALE_ROUTE_DEPARTURE_REASON =
+    "台服入口正在开启新局，但已保存路线属于旧开局；程序不会自动确认出发"
+
+private val TW_STALE_ROUTE_GUARD_STATES = setOf(
+    LabyrinthEntryPageState.TW_GUILD_SELECTION,
+    LabyrinthEntryPageState.TW_DIFFICULTY_SELECTION,
+    LabyrinthEntryPageState.TW_DEPART_CONFIRMATION,
+    LabyrinthEntryPageState.TW_DEPART_REWARD,
+)
+
 data class LabyrinthEntryActionPlannerConfig(
     val stableFrames: Int = 2,
     val manualCharacterSelection: Boolean = false,
@@ -194,6 +209,7 @@ class LabyrinthEntryActionPlanner(
     private var resumedExistingRun = false
     private var preLabyrinthObserved = false
     private var allowFreshDawnStart = true
+    private var staleTwRouteGuard = false
     private var openingRosterPolicy: LabyrinthOpeningRosterPolicy? = null
     private val selectedOpening = linkedMapOf<String, LabyrinthBattleCharacterMatch>()
     private val selectedOpeningCharacterIds get() = selectedOpening.keys
@@ -328,6 +344,14 @@ class LabyrinthEntryActionPlanner(
 
     fun setAllowFreshDawnStart(allowed: Boolean) {
         allowFreshDawnStart = allowed
+    }
+
+    /**
+     * 台服已保存路线属于上一局（已推进）时，公会选择/出发确认/出发奖励等开新局页面一律停止，
+     * 避免自动确认出发扣掉通行证并把旧路线套到新地图上。
+     */
+    fun setStaleTwRouteGuard(enabled: Boolean) {
+        staleTwRouteGuard = enabled
     }
 
     /** 台服公会选择目标：1=美食殿堂（停靠位 1，默认），2=破曉之星（停靠位 2）。 */
@@ -496,6 +520,11 @@ class LabyrinthEntryActionPlanner(
             planOverlayRedundancyOnKnownPage(state, entryRedundancy, nowMillis, frameWidth, frameHeight)?.let {
                 return it
             }
+        }
+        if (staleTwRouteGuard && state in TW_STALE_ROUTE_GUARD_STATES &&
+            stableFrameCount >= config.stableFrames
+        ) {
+            return LabyrinthEntryActionDecision.Stop(TW_STALE_ROUTE_DEPARTURE_REASON)
         }
         val decision = when (state) {
             LabyrinthEntryPageState.TITLE_WAITING_TAP -> planPageAction(

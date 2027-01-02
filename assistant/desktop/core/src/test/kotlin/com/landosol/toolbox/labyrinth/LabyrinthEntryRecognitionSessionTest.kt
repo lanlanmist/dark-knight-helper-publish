@@ -1688,5 +1688,283 @@ class LabyrinthEntryRecognitionSessionTest {
         }
     }
 
+    @Test fun `taiwan saved route at idle dawn home stops without tapping fresh start`() = runTest {
+        val previousPack = com.landosol.toolbox.gamedata.ResourcePacks.activeId
+        com.landosol.toolbox.gamedata.ResourcePacks.activeId = com.landosol.toolbox.gamedata.ResourcePacks.TW_SONET
+        val manager = AutomationSessionManager()
+        var now = 40_000L
+        val taps = mutableListOf<com.landosol.toolbox.automation.AutomationAction>()
+        val startNode = LabyrinthMapNode(1, 1, 1, 10101L, Node.START, null, listOf(10201L), false)
+        val battleNode = LabyrinthMapNode(1, 2, 1, 10201L, Node.NORMAL_BATTLE, null, emptyList(), true)
+        val route = LabyrinthRouteJson(
+            enterId = 503, guildId = 1, difficulty = 7, attempt = 1, rerollUntilFound = false,
+            perfectStart = false, thirdBlockChoice = "", area3BossIds = emptyList(), area5BossIds = emptyList(),
+            nodes = listOf(startNode, battleNode).map { it.toLabyrinthNodeJson() },
+            allNodes = listOf(startNode, battleNode).map { it.toLabyrinthNodeJson() },
+            currentBlockId = 10101L,
+        )
+        val session = LabyrinthEntryRecognitionSession(
+            sessionManager = manager,
+            captureActive = { true },
+            captureStop = {},
+            processorFactory = { { error("offline fixture") } },
+            actionExecutor = SessionBoundActionExecutor(manager) { action ->
+                taps += action
+                AutomationBackendResult.Completed
+            },
+            actionPlannerFactory = {
+                LabyrinthEntryActionPlanner(
+                    LabyrinthEntryActionPlannerConfig(
+                        stableFrames = 1,
+                        pageActionIntervalMillis = 1L,
+                        titleTapIntervalMillis = 1L,
+                        dawnRealmActionIntervalMillis = 1L,
+                    ),
+                )
+            },
+            routeLoader = { route },
+            nodeTemplateLoader = { NodeTemplateSet(emptyMap()) },
+            routeExecutionGate = { LabyrinthExecutionGateResult.Allowed(route, "offline fixture") },
+            actionScope = this,
+            clock = { now },
+        )
+        fun field(name: String) = session.javaClass.getDeclaredField(name).apply { isAccessible = true }
+        val processFrameResult = session.javaClass.declaredMethods.single {
+            it.name.substringBefore('-') == "processFrameResult"
+        }.apply { isAccessible = true }
+        fun frame(state: LabyrinthEntryPageState) = LabyrinthEntryFrameResult(
+            observation = LabyrinthEntryPageObservation(
+                state = state,
+                confidence = 0.95,
+                stateScores = mapOf(state to 0.95),
+                anchorScores = LabyrinthAnchorScores(emptyMap()),
+            ),
+            matchedFeatures = emptyList(),
+            elapsedMillis = 1L,
+            frameWidth = 1920,
+            frameHeight = 1080,
+        )
+        suspend fun feed(state: LabyrinthEntryPageState, stepMillis: Long = 250L) {
+            now += stepMillis
+            val sid = manager.current()!!.id.value
+            kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Any?> { cont ->
+                processFrameResult.invoke(session, sid, frame(state), 1920, 1080, now, cont)
+            }
+            testScheduler.runCurrent()
+        }
+        try {
+            assertTrue(session.startAutomation(1L) is LabyrinthEntryRecognitionStartResult.Started)
+            field("entryPhaseComplete").setBoolean(session, false)
+            feed(LabyrinthEntryPageState.DAWN_REALM_HOME_IDLE)
+            testScheduler.advanceUntilIdle()
+
+            // The saved route belongs to a previous run; tapping "出发" would spend a pass and
+            // create a new random map that the old route can never match.
+            assertEquals(0, taps.size)
+            assertFalse(session.state.value.running)
+            val message = session.state.value.message.orEmpty()
+            assertTrue("message=$message", message.contains("台服"))
+            assertTrue("message=$message", message.contains("Enter ID 尾号 503"))
+            assertTrue("message=$message", message.contains("导入新局"))
+        } finally {
+            session.stop()
+            com.landosol.toolbox.gamedata.ResourcePacks.activeId = previousPack
+        }
+    }
+
+    @Test fun `taiwan saved stale route stops at guild selection without spending a pass`() = runTest {
+        val previousPack = com.landosol.toolbox.gamedata.ResourcePacks.activeId
+        com.landosol.toolbox.gamedata.ResourcePacks.activeId = com.landosol.toolbox.gamedata.ResourcePacks.TW_SONET
+        val manager = AutomationSessionManager()
+        var now = 50_000L
+        val taps = mutableListOf<com.landosol.toolbox.automation.AutomationAction>()
+        val startNode = LabyrinthMapNode(1, 1, 1, 10101L, Node.START, null, listOf(10201L), false)
+        val battleNode = LabyrinthMapNode(1, 2, 1, 10201L, Node.NORMAL_BATTLE, null, emptyList(), true)
+        val route = LabyrinthRouteJson(
+            enterId = 505, guildId = 1, difficulty = 7, attempt = 1, rerollUntilFound = false,
+            perfectStart = false, thirdBlockChoice = "", area3BossIds = emptyList(), area5BossIds = emptyList(),
+            nodes = listOf(startNode, battleNode).map { it.toLabyrinthNodeJson() },
+            allNodes = listOf(startNode, battleNode).map { it.toLabyrinthNodeJson() },
+            currentBlockId = 10101L,
+        )
+        val session = LabyrinthEntryRecognitionSession(
+            sessionManager = manager,
+            captureActive = { true },
+            captureStop = {},
+            processorFactory = { { error("offline fixture") } },
+            actionExecutor = SessionBoundActionExecutor(manager) { action ->
+                taps += action
+                AutomationBackendResult.Completed
+            },
+            actionPlannerFactory = {
+                LabyrinthEntryActionPlanner(
+                    LabyrinthEntryActionPlannerConfig(
+                        stableFrames = 1,
+                        pageActionIntervalMillis = 1L,
+                        titleTapIntervalMillis = 1L,
+                        dawnRealmActionIntervalMillis = 1L,
+                    ),
+                )
+            },
+            routeLoader = { route },
+            nodeTemplateLoader = { NodeTemplateSet(emptyMap()) },
+            routeExecutionGate = { LabyrinthExecutionGateResult.Allowed(route, "offline fixture") },
+            actionScope = this,
+            clock = { now },
+        )
+        fun field(name: String) = session.javaClass.getDeclaredField(name).apply { isAccessible = true }
+        val processFrameResult = session.javaClass.declaredMethods.single {
+            it.name.substringBefore('-') == "processFrameResult"
+        }.apply { isAccessible = true }
+        val select = EntryAnchorMatch(1.0, EntryPixelRect(150, 772, 274, 142))
+        val guildFrame = LabyrinthEntryFrameResult(
+            observation = LabyrinthEntryPageObservation(
+                state = LabyrinthEntryPageState.TW_GUILD_SELECTION,
+                confidence = 0.95,
+                stateScores = mapOf(LabyrinthEntryPageState.TW_GUILD_SELECTION to 0.95),
+                anchorScores = LabyrinthAnchorScores(
+                    mapOf(
+                        EntryAnchorId.TW_GUILD_DIFFICULTY_SIX to 0.099,
+                        EntryAnchorId.TW_GUILD_DIFFICULTY_SEVEN to 1.0,
+                        EntryAnchorId.TW_GUILD_DIFFICULTY_NINE to 0.163,
+                        EntryAnchorId.TW_GUILD_GOURMET_NAME to 1.0,
+                        EntryAnchorId.TW_GUILD_SELECT_BUTTON to 1.0,
+                    ),
+                ),
+            ),
+            matchedFeatures = emptyList(),
+            elapsedMillis = 1L,
+            anchorMatches = mapOf(EntryAnchorId.TW_GUILD_SELECT_BUTTON to select),
+            frameWidth = 1920,
+            frameHeight = 1080,
+        )
+        suspend fun feed(result: LabyrinthEntryFrameResult, stepMillis: Long = 250L) {
+            now += stepMillis
+            val sid = manager.current()!!.id.value
+            kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Any?> { cont ->
+                processFrameResult.invoke(session, sid, result, 1920, 1080, now, cont)
+            }
+            testScheduler.runCurrent()
+        }
+        try {
+            assertTrue(session.startAutomation(1L) is LabyrinthEntryRecognitionStartResult.Started)
+            field("entryPhaseComplete").setBoolean(session, false)
+            feed(guildFrame)
+            testScheduler.advanceUntilIdle()
+
+            assertEquals(0, taps.size)
+            assertFalse(session.state.value.running)
+            val message = session.state.value.message.orEmpty()
+            assertTrue("message=$message", message.contains("属于旧开局"))
+            assertTrue("message=$message", message.contains("Enter ID 尾号 505"))
+            assertTrue("message=$message", message.contains("不会自动确认出发"))
+        } finally {
+            session.stop()
+            com.landosol.toolbox.gamedata.ResourcePacks.activeId = previousPack
+        }
+    }
+
+    @Test fun `taiwan fresh departure notifies invalidation then stops instead of using the stale route`() = runTest {
+        val previousPack = com.landosol.toolbox.gamedata.ResourcePacks.activeId
+        com.landosol.toolbox.gamedata.ResourcePacks.activeId = com.landosol.toolbox.gamedata.ResourcePacks.TW_SONET
+        val manager = AutomationSessionManager()
+        var now = 60_000L
+        val taps = mutableListOf<com.landosol.toolbox.automation.AutomationAction>()
+        val invalidations = mutableListOf<Pair<Long, Long>>()
+        val startNode = LabyrinthMapNode(1, 1, 1, 10101L, Node.START, null, listOf(10201L), false)
+        val battleNode = LabyrinthMapNode(1, 2, 1, 10201L, Node.NORMAL_BATTLE, null, emptyList(), true)
+        val route = LabyrinthRouteJson(
+            enterId = 504, guildId = 1, difficulty = 7, attempt = 1, rerollUntilFound = false,
+            perfectStart = false, thirdBlockChoice = "", area3BossIds = emptyList(), area5BossIds = emptyList(),
+            nodes = listOf(startNode, battleNode).map { it.toLabyrinthNodeJson() },
+            allNodes = listOf(startNode, battleNode).map { it.toLabyrinthNodeJson() },
+        )
+        val session = LabyrinthEntryRecognitionSession(
+            sessionManager = manager,
+            captureActive = { true },
+            captureStop = {},
+            processorFactory = { { error("offline fixture") } },
+            actionExecutor = SessionBoundActionExecutor(manager) { action ->
+                taps += action
+                AutomationBackendResult.Completed
+            },
+            actionPlannerFactory = {
+                LabyrinthEntryActionPlanner(
+                    LabyrinthEntryActionPlannerConfig(
+                        stableFrames = 1,
+                        pageActionIntervalMillis = 1L,
+                        titleTapIntervalMillis = 1L,
+                        dawnRealmActionIntervalMillis = 1L,
+                    ),
+                )
+            },
+            routeLoader = { route },
+            nodeTemplateLoader = { NodeTemplateSet(emptyMap()) },
+            routeExecutionGate = { LabyrinthExecutionGateResult.Allowed(route, "offline fixture") },
+            onFreshTwDeparture = { accountId, staleEnterId -> invalidations += accountId to staleEnterId },
+            actionScope = this,
+            clock = { now },
+        )
+        fun field(name: String) = session.javaClass.getDeclaredField(name).apply { isAccessible = true }
+        val processFrameResult = session.javaClass.declaredMethods.single {
+            it.name.substringBefore('-') == "processFrameResult"
+        }.apply { isAccessible = true }
+        fun frame(
+            state: LabyrinthEntryPageState,
+            anchors: Map<String, EntryAnchorMatch> = emptyMap(),
+            extraScores: Map<String, Double> = emptyMap(),
+        ) = LabyrinthEntryFrameResult(
+            observation = LabyrinthEntryPageObservation(
+                state = state,
+                confidence = 0.95,
+                stateScores = mapOf(state to 0.95),
+                anchorScores = LabyrinthAnchorScores(anchors.mapValues { it.value.score } + extraScores),
+            ),
+            matchedFeatures = emptyList(),
+            elapsedMillis = 1L,
+            anchorMatches = anchors,
+            frameWidth = 1920,
+            frameHeight = 1080,
+        )
+        suspend fun feed(result: LabyrinthEntryFrameResult, stepMillis: Long = 250L) {
+            now += stepMillis
+            val sid = manager.current()!!.id.value
+            kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Any?> { cont ->
+                processFrameResult.invoke(session, sid, result, 1920, 1080, now, cont)
+            }
+            testScheduler.runCurrent()
+        }
+        val departFrame = frame(
+            LabyrinthEntryPageState.TW_DEPART_CONFIRMATION,
+            anchors = mapOf(EntryAnchorId.TW_DEPART_GO to EntryAnchorMatch(0.99, EntryPixelRect(1199, 902, 422, 98))),
+            extraScores = mapOf(
+                EntryAnchorId.TW_DEPART_DIFFICULTY_SEVEN to 1.0,
+                EntryAnchorId.TW_DEPART_GO to 1.0,
+            ),
+        )
+        try {
+            assertTrue(session.startAutomation(1L) is LabyrinthEntryRecognitionStartResult.Started)
+            field("entryPhaseComplete").setBoolean(session, false)
+            feed(departFrame)
+            testScheduler.advanceUntilIdle()
+
+            assertEquals(1, taps.size)
+            assertEquals(listOf(1L to 504L), invalidations)
+
+            // The next frame must stop before the entry planner can hand the stale route over.
+            feed(frame(LabyrinthEntryPageState.NODE_SELECTION))
+            testScheduler.advanceUntilIdle()
+            assertFalse(session.state.value.running)
+            assertFalse(field("entryPhaseComplete").getBoolean(session))
+            val message = session.state.value.message.orEmpty()
+            assertTrue("message=$message", message.contains("台服出发"))
+            assertTrue("message=$message", message.contains("Enter ID 尾号 504"))
+            assertTrue("message=$message", message.contains("导入新局"))
+        } finally {
+            session.stop()
+            com.landosol.toolbox.gamedata.ResourcePacks.activeId = previousPack
+        }
+    }
+
     private suspend fun settle() = withContext(Dispatchers.Default) { delay(200L) }
 }

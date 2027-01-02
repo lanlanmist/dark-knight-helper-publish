@@ -1696,6 +1696,65 @@ class LabyrinthEntryActionPlannerTest {
     }
 
     @Test
+    fun `taiwan saved stale route stops before selecting guild or confirming departure`() {
+        val d7 = scores(
+            EntryAnchorId.TW_GUILD_DIFFICULTY_SIX to 0.099,
+            EntryAnchorId.TW_GUILD_DIFFICULTY_SEVEN to 1.0,
+            EntryAnchorId.TW_GUILD_DIFFICULTY_NINE to 0.163,
+            EntryAnchorId.TW_GUILD_GOURMET_NAME to 1.0,
+            EntryAnchorId.TW_GUILD_SELECT_BUTTON to 1.0,
+        )
+        val select = EntryAnchorMatch(1.0, EntryPixelRect(150, 772, 274, 142))
+        val depart = scores(
+            EntryAnchorId.TW_DEPART_DIFFICULTY_SEVEN to 1.0,
+            EntryAnchorId.TW_DEPART_GO to 1.0,
+        )
+        val go = EntryAnchorMatch(1.0, EntryPixelRect(1199, 902, 422, 98))
+
+        fun guarded() = LabyrinthEntryActionPlanner(
+            LabyrinthEntryActionPlannerConfig(stableFrames = 1, pageActionIntervalMillis = 100L),
+        ).also { planner ->
+            planner.setStaleTwRouteGuard(true)
+            planner.start(0L)
+        }
+
+        val guildStop = guarded().decide(
+            state = LabyrinthEntryPageState.TW_GUILD_SELECTION,
+            frameWidth = 1920,
+            frameHeight = 1080,
+            nowMillis = 0L,
+            anchorScores = d7,
+            anchorMatches = mapOf(EntryAnchorId.TW_GUILD_SELECT_BUTTON to select),
+        )
+        assertTrue("guild=$guildStop", guildStop is LabyrinthEntryActionDecision.Stop)
+        assertEquals(TW_STALE_ROUTE_DEPARTURE_REASON, (guildStop as LabyrinthEntryActionDecision.Stop).reason)
+
+        val departStop = guarded().decide(
+            state = LabyrinthEntryPageState.TW_DEPART_CONFIRMATION,
+            frameWidth = 1920,
+            frameHeight = 1080,
+            nowMillis = 0L,
+            anchorScores = depart,
+            anchorMatches = mapOf(EntryAnchorId.TW_DEPART_GO to go),
+        )
+        assertTrue("depart=$departStop", departStop is LabyrinthEntryActionDecision.Stop)
+
+        // Without the stale-route guard the same screen still confirms departure.
+        val unguarded = LabyrinthEntryActionPlanner(
+            LabyrinthEntryActionPlannerConfig(stableFrames = 1, pageActionIntervalMillis = 100L),
+        )
+        val confirmed = unguarded.decide(
+            state = LabyrinthEntryPageState.TW_DEPART_CONFIRMATION,
+            frameWidth = 1920,
+            frameHeight = 1080,
+            nowMillis = 0L,
+            anchorScores = depart,
+            anchorMatches = mapOf(EntryAnchorId.TW_DEPART_GO to go),
+        )
+        assertTrue("confirmed=$confirmed", confirmed is LabyrinthEntryActionDecision.Execute)
+    }
+
+    @Test
     fun `page transition actions wait out fade frames before retrying the same tap`() {
         val planner = LabyrinthEntryActionPlanner(
             LabyrinthEntryActionPlannerConfig(

@@ -323,6 +323,15 @@ class TwLabyrinthCaptureImportTest {
             assertTrue(validateLabyrinthExecution(route, checkpoint, matchingTop) is LabyrinthExecutionGateResult.Allowed)
             val mismatchedTop = matchingTop.copy(guildId = 1)
             assertTrue(validateLabyrinthExecution(route, checkpoint, mismatchedTop) is LabyrinthExecutionGateResult.Blocked)
+            val invalidated = checkpoint.copy(
+                verdict = LabyrinthRouteVerdict.PENDING_VERIFICATION,
+                message = "已保存路线（Enter ID 尾号 3103）属于旧开局并作废",
+            )
+            val blocked = validateLabyrinthExecution(route, invalidated, top = null)
+            assertTrue(blocked is LabyrinthExecutionGateResult.Blocked)
+            val blockedMessage = (blocked as LabyrinthExecutionGateResult.Blocked).message
+            assertTrue(blockedMessage.contains("路线检查点仍待联网验证"))
+            assertTrue(blockedMessage.contains("属于旧开局并作废"))
         } finally {
             db.close()
         }

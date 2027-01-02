@@ -63,8 +63,13 @@ fun validateLabyrinthExecution(
                 message = "已复用相同 Enter ID 的已保存开局（${route.enterId}）；当前筛选条件不是该路线目标，仅按 Enter ID 继续执行",
             )
 
-            LabyrinthRouteVerdict.PENDING_VERIFICATION ->
-                LabyrinthExecutionGateResult.Blocked("路线检查点仍待联网验证，无法安全复用当前开局")
+            LabyrinthRouteVerdict.PENDING_VERIFICATION -> {
+                val detail = checkpoint.message?.trim().orEmpty()
+                LabyrinthExecutionGateResult.Blocked(
+                    if (detail.isEmpty()) "路线检查点仍待联网验证，无法安全复用当前开局"
+                    else "路线检查点仍待联网验证，无法安全复用当前开局：$detail",
+                )
+            }
         }
     }
     if (checkpoint.verdict != LabyrinthRouteVerdict.TARGET) {

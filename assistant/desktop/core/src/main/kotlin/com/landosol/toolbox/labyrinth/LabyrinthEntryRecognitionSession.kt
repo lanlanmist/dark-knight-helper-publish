@@ -2,6 +2,7 @@ package com.landosol.toolbox.labyrinth
 
 import com.landosol.toolbox.labyrinth.kernel.planning.ScoreTargetGateConfig
 import com.landosol.toolbox.gamedata.EventResource
+import com.landosol.toolbox.gamedata.ResourcePacks
 import com.landosol.toolbox.labyrinth.kernel.*
 import com.landosol.toolbox.labyrinth.kernel.planning.LabyrinthReplayExporter
 import com.landosol.toolbox.labyrinth.kernel.planning.LabyrinthRunPlanningContext
@@ -269,6 +270,11 @@ class LabyrinthEntryRecognitionSession(
     private val routeProgressSaver: (suspend (Long, Long, Long) -> Boolean)? = null,
     private val routeReplanSaver: (suspend (Long, Long, List<LabyrinthNodeJson>, Long) -> Boolean)? = null,
     private val routeExecutionGate: (suspend (Long?) -> LabyrinthExecutionGateResult)? = null,
+    /**
+     * 台服确认出发已生成新开局后回调外层，把旧路线的检查点标记为失效（跨会话生效），
+     * 避免下一次会话再次拿旧 Enter ID 的路线与账本去套全新的随机地图。
+     */
+    private val onFreshTwDeparture: (suspend (accountId: Long, staleEnterId: Long) -> Unit)? = null,
     private val nodeTemplateLoader: (() -> NodeTemplateSet)? = null,
     private val nodeSessionFactory: () -> LabyrinthNodeSession = {
         LabyrinthNodeSession(
@@ -3575,7 +3581,14 @@ class LabyrinthEntryRecognitionSession(
     }
 
     private fun createActionPlanner(): LabyrinthEntryActionPlanner = actionPlannerFactory().also { planner ->
-        planner.setAllowFreshDawnStart(!reentryRequiresActiveRun)
+        // 台服没有协议接口：保存路线只对应上一局。已有保存路线时不允许在出发页自动点「出发」
+        // 开新局；若路线已推进（old currentBlockId != null）在公会选择/出发确认页也一律停止，
+        // 防止消耗通行证生成新 enter_id 后又把旧路线套到新随机地图上（trace13/14 根因）。
+        val isTwPack = ResourcePacks.activeId == ResourcePacks.TW_SONET
+        val twSavedRoute = isTwPack && validatedRoute != null
+        val twRoutePastOpening = twSavedRoute && validatedRoute?.currentBlockId != null
+        planner.setAllowFreshDawnStart(!reentryRequiresActiveRun && !twSavedRoute)
+        planner.setStaleTwRouteGuard(twRoutePastOpening)
         planner.configureOpeningRoster(
             guildId = validatedRoute?.guildId,
             openingRosters = configuredOpeningRosters,
@@ -5957,6 +5970,13 @@ class LabyrinthEntryRecognitionSession(
         if (!balancedFreshInput()) { traceReject("STALE_DETAILED_EVIDENCE"); return }
         val planner = actionPlanner ?: return
         if (holdInitial1088Recovery(result, timestampMillis)) return
+        if (twFreshDepartureExecuted) {
+            val staleEnterId = validatedRoute?.enterId
+            if (staleEnterId != null) {
+                finishFromPlanner(sessionId, twFreshDepartureMessage(staleEnterId))
+                return
+            }
+        }
         val decision = synchronized(actionPlannerLock) {
             planner.decide(
                 state = result.observation.state,
@@ -6001,21 +6021,18 @@ class LabyrinthEntryRecognitionSession(
                             "重新登录后原对局已不在进行中（黎明界处于出发页），已停止以免误开新局",
                         )
                     }
+                } else if (decision.state == LabyrinthEntryPageState.DAWN_REALM_HOME_IDLE &&
+                    ResourcePacks.activeId == ResourcePacks.TW_SONET && validatedRoute != null
+                ) {
+                    // 台服保存路线只对应上一局：在出发页自动点「出发」会扣通行证并生成新 enter_id
+                    // 与随机地图，旧路线留下来只会让之后每次执行都找不到目标节点。
+                    finishFromPlanner(sessionId, twStaleRouteHomeMessage())
                 } else if (!nodeExecutionConfigured() && labyrinthCompletionWaitsWithoutRoute(decision.state)) {
                     // The run-clear settlement chain is owned by route execution. Without a
                     // configured route there is nobody to drive it, but stopping on the score
                     // page abandons a finished run mid-settlement. Stay put and say so.
                     _state.value = _state.value.copy(
                         message = "已到达通关结算页 ${decision.state.name}；未配置路线，保持在当前页不自动点击",
-                    )
-                } else if (nodeExecutionConfigured() && twFreshDepartureExecuted && validatedRoute != null) {
-                    // 台服从黎明界大厅出发会调用 labyrinth/enter 生成新的 enter_id 与随机地图；
-                    // 已保存路线属于旧开局，在新地图上按旧坐标执行会误点节点，必须停下来让用户导入新局抓包。
-                    val staleEnterId = validatedRoute?.enterId ?: 0L
-                    finishFromPlanner(
-                        sessionId,
-                        "入口流程已确认台服出发并生成了新开局；已保存路线（Enter ID 尾号 ${staleEnterId % 10000}）属于旧开局，" +
-                            "已停止以免按旧路线误点新地图；请抓取/导入新局后再执行",
                     )
                 } else if (nodeExecutionConfigured() && shouldHandOffToRouteExecution(decision.state)) {
                     // A live session can be started on the map or on a route-owned page. Hand it
@@ -6036,9 +6053,29 @@ class LabyrinthEntryRecognitionSession(
                 } else {
                     finishFromPlannerWithoutIncident(sessionId, decision.reason)
                 }
-            is LabyrinthEntryActionDecision.Stop -> finishFromPlanner(sessionId, decision.reason)
+            is LabyrinthEntryActionDecision.Stop -> finishFromPlanner(
+                sessionId,
+                if (decision.reason == TW_STALE_ROUTE_DEPARTURE_REASON) twStaleRouteDepartureMessage()
+                else decision.reason,
+            )
         }
     }
+
+    private fun twStaleRouteHomeMessage(): String {
+        val suffix = validatedRoute?.enterId?.rem(10_000) ?: 0L
+        return "当前台服黎明界处于出发页（没有进行中的挑战）；已保存路线（Enter ID 尾号 $suffix）属于旧开局，" +
+            "程序不会自动点「出发」开新局，以免消耗通行证后按旧路线误点新地图；请手动出发并抓取/导入新局后再执行"
+    }
+
+    private fun twStaleRouteDepartureMessage(): String {
+        val suffix = validatedRoute?.enterId?.rem(10_000) ?: 0L
+        return "当前台服入口正在开启新局，但已保存路线（Enter ID 尾号 $suffix）属于旧开局；" +
+            "程序不会自动确认出发消耗通行证，以免按旧路线误点新地图；请手动完成出发并抓取/导入新局后再执行"
+    }
+
+    private fun twFreshDepartureMessage(staleEnterId: Long): String =
+        "入口流程已确认台服出发并生成了新开局；已保存路线（Enter ID 尾号 ${staleEnterId % 10_000}）属于旧开局，" +
+            "已停止以免按旧路线误点新地图；请抓取/导入新局后再执行"
 
     private fun dispatchAction(
         sessionId: AutomationSessionId,
@@ -6072,6 +6109,15 @@ class LabyrinthEntryRecognitionSession(
                     }
                     if (activeSessionId == sessionId && decision.kind == LabyrinthEntryActionKind.CONFIRM_TW_DEPART) {
                         twFreshDepartureExecuted = true
+                        val staleEnterId = validatedRoute?.enterId
+                        val accountId = activeRunAccountId
+                        val notifyFreshDeparture = onFreshTwDeparture
+                        if (staleEnterId != null && accountId != null && notifyFreshDeparture != null) {
+                            runCatching { notifyFreshDeparture(accountId, staleEnterId) }
+                                .onFailure { failure ->
+                                    nodeLog("invalidate-tw-route failed: ${failure.message ?: failure::class.simpleName}")
+                                }
+                        }
                     }
                     if (decision.kind == LabyrinthEntryActionKind.CLOSE_CHARACTER_JOINED) {
                         joinedPopup.afterClose()
@@ -11633,7 +11679,7 @@ class LabyrinthEntryRecognitionSession(
             if (activeSessionId == sessionId) {
                 _state.value = _state.value.copy(
                     message = "暂未找到可点击的$label，优先保持当前地图并继续识别（" +
-                        "$pendingNodeScrollStableFrames/$NODE_SCROLL_CURRENT_VIEW_STABLE_FRAMES）",
+                        "${pendingNodeScrollStableFrames.coerceAtMost(NODE_SCROLL_CURRENT_VIEW_STABLE_FRAMES)}/$NODE_SCROLL_CURRENT_VIEW_STABLE_FRAMES）",
                 )
             }
             return
