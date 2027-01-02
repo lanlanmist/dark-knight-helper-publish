@@ -264,6 +264,16 @@ class ScoreAccountingRegressionTest {
         fun node(id: Long, type: Int, area: Int = 3) {
             field("ledgerNode").set(host, LabyrinthMapNode(area, 2, 1, id, type, null, emptyList(), type == Node.BOSS))
         }
+        /** Arms the planner's opening receipt so the next CHARACTER_JOINED frame books these picks. */
+        fun openingReceipt(vararg ids: String) {
+            val planner = field("actionPlanner").get(host) as LabyrinthEntryActionPlanner
+            planner.javaClass.getDeclaredField("invitedOpening").apply { isAccessible = true }.set(planner,
+                ids.mapIndexed { index, id ->
+                    LabyrinthBattleCharacterMatch("opening_${index + 1}", id, id, null, 1.0,
+                        EntryPixelRect(1, 1, 8, 8), selected = true)
+                })
+            planner.javaClass.getDeclaredField("inviteExecuted").apply { isAccessible = true }.setBoolean(planner, true)
+        }
     }
 
     @Test fun fourJoinedRowsRejectGhostsAndUpgradeTheTimedOutSlot() = runTest {
@@ -679,6 +689,70 @@ class ScoreAccountingRegressionTest {
             KernelJournalReader.verifyAndLoad(KernelJournalSink.sessionDirFor(root, trace)).events)
         assertEquals(f.ledger.entries, episode.ledgerEntries)
         assertEquals(3, episode.ledgerEntries.count { it.kind == LedgerKind.RELIC })
+    }
+
+    @Test fun openingJoinedPopupBooksTheAppendedCharacterFromTheSamePopup() = runTest {
+        fun joined(ids: List<String?>) = frame(LabyrinthEntryPageState.CHARACTER_JOINED).copy(
+            characterMatches = listOf("joined_first", "joined_second", "joined_third", "joined_4").zip(ids)
+                .map { (slot, id) ->
+                    LabyrinthCharacterMatch(slot, id, id, 1.0, EntryPixelRect(1, 1, 8, 8),
+                        trusted = id != null, occupied = true)
+                })
+        val f = SessionFixture(this)
+        f.start()
+        try {
+            f.node(10101, Node.LINK)
+            f.openingReceipt("1025", "1023", "1021")
+            // 台服强化节点在初始公会三人后，于同一个角色加入弹窗里追加第 4 人。
+            val all = joined(listOf("1025", "1023", "1021", "1059"))
+            f.feed(all)
+            assertEquals(3, f.ledger.confirmedCounts().units)
+            assertEquals(setOf("1025", "1023", "1021"),
+                f.host.state.value.joinedCharacters.map { it.characterId }.toSet())
+            // 第二帧投票稳定后追加角色入账，初始三人不重复计数。
+            f.feed(all)
+            assertEquals(4, f.ledger.confirmedCounts().units)
+            assertEquals(setOf("1025", "1023", "1021", "1059"),
+                f.host.state.value.joinedCharacters.map { it.characterId }.toSet())
+            assertEquals(1, f.ledger.entries.count { it.txKey == "unit:1059" })
+            assertTrue(f.ledger.entries.none { it.txKey.startsWith("unit:unidentified:") })
+        } finally { f.host.stop() }
+    }
+
+    @Test fun openingJoinedPopupBooksOnlyTheUnresolvedAppendedSlotAndUpgradesIt() = runTest {
+        fun joined(ids: List<String?>) = frame(LabyrinthEntryPageState.CHARACTER_JOINED).copy(
+            characterMatches = listOf("joined_first", "joined_second", "joined_third", "joined_4").zip(ids)
+                .map { (slot, id) ->
+                    LabyrinthCharacterMatch(slot, id, id, if (id != null) 1.0 else 0.0,
+                        EntryPixelRect(1, 1, 8, 8), trusted = id != null, occupied = true)
+                })
+        val f = SessionFixture(this)
+        f.start()
+        try {
+            f.node(10101, Node.LINK)
+            f.openingReceipt("1025", "1023", "1021")
+            val unresolved = joined(listOf("1025", "1023", "1021", null))
+            f.feed(unresolved)
+            f.feed(unresolved)
+            assertEquals(3, f.ledger.confirmedCounts().units)
+            // 超时兜底：初始三槽不记未识别，只有追加的第 4 槽记一条 unidentified unit。
+            f.feed(unresolved, 2500)
+            assertEquals(4, f.ledger.confirmedCounts().units)
+            val unidentified = f.ledger.entries.filter { it.txKey.startsWith("unit:unidentified:") }
+            assertEquals(1, unidentified.size)
+            assertTrue(unidentified.single().txKey.endsWith(":joined_4"))
+            assertEquals(setOf("1025", "1023", "1021"),
+                f.host.state.value.joinedCharacters.map { it.characterId }.toSet())
+            // 之后识别出追加角色时，占位原地升级，不重复计数也不残留占位。
+            val resolved = joined(listOf("1025", "1023", "1021", "1059"))
+            f.feed(resolved)
+            f.feed(resolved)
+            assertEquals(4, f.ledger.confirmedCounts().units)
+            assertEquals(1, f.ledger.entries.count { it.txKey == "unit:1059" })
+            assertTrue(f.ledger.entries.none { it.txKey.startsWith("unit:unidentified:") })
+            assertEquals(setOf("1025", "1023", "1021", "1059"),
+                f.host.state.value.joinedCharacters.map { it.characterId }.toSet())
+        } finally { f.host.stop() }
     }
 
     @Test fun completionFrameShopPurchaseDoesNotSwallowEarlierUnidentifiedShopRelic() = runTest {

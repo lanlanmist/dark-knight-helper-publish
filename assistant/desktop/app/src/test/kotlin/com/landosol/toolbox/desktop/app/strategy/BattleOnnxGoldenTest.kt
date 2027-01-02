@@ -164,7 +164,7 @@ class BattleOnnxGoldenTest {
                 LabyrinthExEncounterCatalog.questIdFor(area, encounter)?.let { area to it }
             }
         }
-        assertEquals(15, LabyrinthExEncounterCatalog.all.size)
+        assertEquals(14, LabyrinthExEncounterCatalog.all.size)
         assertEquals(64, contexts.size)
         assertEquals(64, contexts.map { it.second }.distinct().size)
         val quests = directory.resolve("feature_pack.json").readObject().getValue("quests").jsonObject

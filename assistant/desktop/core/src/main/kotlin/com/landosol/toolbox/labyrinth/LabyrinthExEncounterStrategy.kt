@@ -122,6 +122,8 @@ object LabyrinthExEncounterCatalog {
         LabyrinthExEncounterStrategy(
             id = "ghost_lord",
             identityName = "幽灵领主",
+            // TW client localises レイスロード (Wraith Lord) as 亡魂支配者 instead of the CN 幽灵领主.
+            identityAliases = setOf("亡魂支配者"),
             targetCount = 1,
             enemyDamageType = LabyrinthEnemyDamageType.MAGIC,
             vanguardIsolationRadius = 300,
@@ -165,15 +167,10 @@ object LabyrinthExEncounterCatalog {
         LabyrinthExEncounterStrategy(
             id = "lava_dragon",
             identityName = "熔岩龙",
+            // TW client localises the sixth single-target EX as 熾焰巨獸龍 instead of the CN 熔岩龙.
+            identityAliases = setOf("熾焰巨獸龍"),
             targetCount = 1,
             notes = listOf("攻略：尽量选择前中排且站位接近的阵容，降低分散导致的机制损失"),
-        ),
-        LabyrinthExEncounterStrategy(
-            id = "soul_dominator",
-            identityName = "亡魂支配者",
-            // TW 3区单体 EX，国服攻略表暂无对应条目且 questId 序号未确认。
-            targetCount = 1,
-            notes = listOf("攻略：暂无国服攻略条目，按单体通用阵容编组"),
         ),
     )
 
@@ -466,6 +463,7 @@ object LabyrinthExEncounterCatalog {
         '遺' to '遗',
         '壞' to '坏',
         '闇' to '暗',
+        '熾' to '炽',
     )
 }
 

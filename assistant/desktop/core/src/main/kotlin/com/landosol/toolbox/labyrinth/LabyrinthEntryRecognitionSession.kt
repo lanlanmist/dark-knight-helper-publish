@@ -1449,8 +1449,10 @@ class LabyrinthEntryRecognitionSession(
     private val relicIdentityGate = LabyrinthRelicIdentityGate(allowSpecial = true)
     private val relicRewardIdentityGate = LabyrinthRelicIdentityGate(allowSpecial = true)
     private val joinedPopup = LabyrinthJoinedPopup()
-    /** 开局邀请自带的角色加入弹窗批次；该批次已由开局收据入账，不能再记 unidentified unit。 */
+    /** 开局邀请自带的角色加入弹窗批次；该批次的初始角色已由开局收据入账。 */
     private var openingJoinedBatchId = Long.MIN_VALUE
+    /** 开局收据在该弹窗里已入账的角色 ID（初始三人及公会赠送）；用于区分同弹窗里追加的角色。 */
+    private var openingPopupBookedIds: Set<String> = emptySet()
     private var lastJoinedObservedSlotCount = 0
     private var relicRewardHoldSince = Long.MIN_VALUE
     private var receiptKind: LabyrinthRelicRewardKind? = null
@@ -3053,7 +3055,9 @@ class LabyrinthEntryRecognitionSession(
         if (!persistObservation(sessionId, result, timestampMillis, stagedRelics)) return
         if (activeSessionId != sessionId || _state.value.paused || processingShopVersion != shopEvidenceVersion ||
             (balancedMode && (manualPauseRequested.get() || stopRequested.get() || balancedDetailEpoch != balancedSceneEpoch))) return
-        if (pageState == LabyrinthEntryPageState.CHARACTER_JOINED && !current.dryRun && !openingInviteOwnsJoinedPopup() && !skipRoleRewardJoinedRecognition &&
+        // 开局邀请弹窗也要等识别稳定再关闭：台服强化节点会在同一次弹窗里追加角色，
+        // 提前点关闭会让追加角色来不及完成两帧投票或最多 2.5 秒的超时兜底记账。
+        if (pageState == LabyrinthEntryPageState.CHARACTER_JOINED && !current.dryRun && !skipRoleRewardJoinedRecognition &&
             holdJoinedPopup(sessionId, result, timestampMillis)) return
         if (holdRelicRewardReceipt(sessionId, result, timestampMillis)) return
         if (!observeRoleRewardRound(sessionId, result, timestampMillis)) return
@@ -3533,6 +3537,7 @@ class LabyrinthEntryRecognitionSession(
         freeRoleJoinedAccountedIds = emptySet()
         joinedPopup.reset()
         openingJoinedBatchId = Long.MIN_VALUE
+        openingPopupBookedIds = emptySet()
         entryPhaseComplete = false
         resetPendingNodeClickStability()
         resetStrongRouteTargetBinding()
@@ -3670,26 +3675,32 @@ class LabyrinthEntryRecognitionSession(
     private fun joinedSlotReceiptKey(block: Long?, batch: Long, scrolled: Boolean, slot: String) =
         "unit:unidentified:$block:$batch:${if (scrolled) "s:" else ""}$slot"
 
+    private fun joinedSlotOrder(slot: String): Int = when (slot) {
+        "joined_first" -> 0
+        "joined_second" -> 1
+        "joined_third" -> 2
+        else -> 3
+    }
+
     private fun recordUnresolvedJoinedSlots(now: Long) {
-        // 开局邀请自带的角色加入弹窗已由开局收据入账，未识别槽位不能再记为 unidentified unit，
-        // 否则初始三人会被重复计数；之后追加角色的弹窗属于新批次，仍照常入账。
-        if (openingJoinedBatchId != Long.MIN_VALUE && joinedPopup.batchId == openingJoinedBatchId) return
         val block = currentLedgerNode()?.blockId
         val batch = joinedPopup.batchId
         val stableIds = joinedPopup.stable.mapNotNull { it.characterId }.mapTo(mutableSetOf(), ::canonicalLabyrinthRoleId)
         val coveredByFreeRole = (freeRoleJoinedAccountedIds - stableIds).size
-        val slotsToBook = joinedPopup.unresolved.sorted().drop(coveredByFreeRole)
+        // 开局邀请弹窗里，初始三人（以及公会赠送角色）已由开局收据入账，它们的槽位即使没识别出来
+        // 也不能再记 unidentified unit，否则初始三人会被重复计数；同一弹窗里多出来的槽位
+        // （台服强化节点追加的角色）仍要按未识别单位入账。
+        val coveredByOpening = if (openingJoinedBatchId != Long.MIN_VALUE && batch == openingJoinedBatchId) {
+            (openingPopupBookedIds - stableIds).size
+        } else 0
+        // 追加角色排在初始角色之后；按弹窗行序丢弃已入账槽位，避免未识别的追加槽位被记到初始角色的键上。
+        val slotsToBook = joinedPopup.unresolved.sortedWith(compareBy(::joinedSlotOrder, { it }))
+            .drop(coveredByFreeRole + coveredByOpening)
         for (slot in slotsToBook) {
             if (alphaRupeeLedger.onUnidentifiedUnitAcquired(joinedSlotReceiptKey(block, batch, joinedPopup.scrolled, slot), now, block))
                 forkReviewDirty.set(true)
         }
     }
-
-    private fun openingInviteOwnsJoinedPopup() = !entryPhaseComplete &&
-        synchronized(actionPlannerLock) {
-            actionPlanner?.openingReceiptPending == true ||
-                (openingJoinedBatchId != Long.MIN_VALUE && joinedPopup.batchId == openingJoinedBatchId)
-        }
 
     private fun holdJoinedPopup(sessionId: AutomationSessionId, result: LabyrinthEntryFrameResult, now: Long): Boolean {
         val needsScroll = !joinedPopup.scrolled && result.characterMatches.any { it.moreJoinedRows }
@@ -4372,7 +4383,9 @@ class LabyrinthEntryRecognitionSession(
         val openingInvite = synchronized(actionPlannerLock) { actionPlanner?.openingReceipt(result.observation.state).orEmpty() }
         val reconciled = if (openingInvite.isNotEmpty()) openingInvite.map(::toRosterMatch)
         else if (result.observation.state == LabyrinthEntryPageState.CHARACTER_JOINED) {
-            joinedPopup.stable.takeUnless { skipRoleRewardJoinedRecognition || openingInviteOwnsJoinedPopup() }.orEmpty()
+            // 同一弹窗里除了开局收据的初始角色，还可能有追加角色；稳定识别到的角色全部进入合并与
+            // 入账，已由开局收据记账的 ID 会在账本里自动去重。
+            joinedPopup.stable.takeUnless { skipRoleRewardJoinedRecognition }.orEmpty()
         } else if (eventFreeRoleSelection || initialSelection && !_state.value.dryRun) emptyList() else labyrinthRosterReconciliationMatches(result)
         // Fresh data directory resumed on the battle editor: recover the owned roster from safely
         // identified cards so team planning never stalls on "没有已获得的可用角色" (replaces the
@@ -4512,6 +4525,9 @@ class LabyrinthEntryRecognitionSession(
                 if (openingInvite.isNotEmpty()) {
                     if (result.observation.state == LabyrinthEntryPageState.CHARACTER_JOINED) {
                         openingJoinedBatchId = joinedPopup.batchId
+                        // 只统计开局邀请本身的三人：公会赠送角色走自己的加入弹窗，不占本次弹窗的行位。
+                        openingPopupBookedIds = openingInvite.mapNotNull { it.characterId }
+                            .mapTo(mutableSetOf(), ::canonicalLabyrinthRoleId)
                     }
                     synchronized(actionPlannerLock) { actionPlanner?.consumeOpeningReceipt() }
                 }
@@ -4528,7 +4544,11 @@ class LabyrinthEntryRecognitionSession(
                 val block = currentLedgerNode()?.blockId
                 var resolvedUnidentified = false
                 if (result.observation.state == LabyrinthEntryPageState.CHARACTER_JOINED && !replaceOpening) {
+                    val openingBatch = openingJoinedBatchId != Long.MIN_VALUE && joinedPopup.batchId == openingJoinedBatchId
                     for (match in characters) match.characterId?.let { id ->
+                        // 开局弹窗里已由收据入账的初始角色不能占用“追加角色”的未识别占位，
+                        // 否则账本人数会比实际少 1。
+                        if (openingBatch && canonicalLabyrinthRoleId(id) in openingPopupBookedIds) return@let
                         if (alphaRupeeLedger.resolveUnidentifiedUnit(
                                 joinedSlotReceiptKey(block, joinedPopup.batchId, joinedPopup.scrolled, match.slotId),
                                 id, timestampMillis, block)) resolvedUnidentified = true

@@ -153,10 +153,24 @@ class LabyrinthExEncounterCatalogTest {
     }
 
     @Test
-    fun `soul dominator resolves as a single target EX`() {
+    fun `tw wraith lord alias resolves as the same ghost lord EX`() {
         val strategy = requireNotNull(LabyrinthExEncounterCatalog.matchObservedName("亡魂支配者"))
 
-        assertEquals("soul_dominator", strategy.id)
+        assertEquals("ghost_lord", strategy.id)
+        assertEquals("幽灵领主", strategy.identityName)
         assertEquals(1, strategy.targetCount)
+        assertEquals(770_320_101, LabyrinthExEncounterCatalog.questIdFor(3, strategy))
+    }
+
+    @Test
+    fun `tw blazing beast alias resolves as the same single target lava dragon EX`() {
+        val traditional = requireNotNull(LabyrinthExEncounterCatalog.matchObservedName("熾焰巨獸龍"))
+        val simplified = requireNotNull(LabyrinthExEncounterCatalog.matchObservedName("炽焰巨兽龙"))
+
+        assertEquals("lava_dragon", traditional.id)
+        assertEquals(traditional.id, simplified.id)
+        assertEquals("熔岩龙", traditional.identityName)
+        assertEquals(1, traditional.targetCount)
+        assertEquals(770_520_601, LabyrinthExEncounterCatalog.questIdFor(5, traditional))
     }
 }
